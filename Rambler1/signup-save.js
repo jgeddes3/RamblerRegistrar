@@ -86,15 +86,53 @@ export function keepStillPending(remaining, current) {
   return { ...remaining, courseCodes: remaining.courseCodes.filter((c) => current.courseCodes.includes(c)) };
 }
 
-// The banner's retry in flight. Account deletion waits it out rather than
-// racing it: a retry that lands after the delete would recreate the profile.
+// The banner's retry in flight. Account deletion waits it out (and the first
+// save below) rather than racing it: a save that lands after the delete would
+// recreate the profile.
 let inFlight = null;
 export function trackRetry(promise) {
   inFlight = promise;
   promise.then(() => {}, () => {}).then(() => { if (inFlight === promise) inFlight = null; });
   return promise;
 }
-export const settleRetry = () => (inFlight ? inFlight.then(() => {}, () => {}) : Promise.resolve());
+export const settleRetry = () =>
+  Promise.all([inFlight, firstSave].filter(Boolean).map((p) => p.then(() => {}, () => {}))).then(() => {});
+
+// ---- the first save: started as the new account enters the app ---------------
+// Sign-up used to hold its button until every write was acknowledged: seconds
+// on a phone connection, up to the write timeout on a bad one. Now the app
+// opens at once and this runs behind it.
+//   - The details go onto the phone first, so closing the app mid-save loses
+//     nothing: PendingSaveBanner finds whatever is still there.
+//   - Every write is handed to the data layer inside this call, before it
+//     returns. Firestore shows its own queued writes to later reads, so the
+//     first screens see the new account's courses and quiz although the
+//     server hasn't acknowledged them yet.
+// Resolves { ok, remaining } (null if the bookkeeping itself threw). Never rejects.
+let firstSave = null;
+export function startSignupSave(uid, data, api, storage, { shouldStop = () => false } = {}) {
+  const stored = storePendingSignup(storage, uid, data).then(() => {}, () => {});
+  const saving = saveSignupData(uid, data, api);
+  const run = (async () => {
+    await stored;
+    const res = await saving;
+    if (shouldStop()) return res; // the account is going; its local data is cleared with it
+    if (res.ok) {
+      await clearPendingSignup(storage);
+    } else {
+      // Re-read first: a course removed in Profile while this ran stays removed.
+      const current = await readPendingSignup(storage, uid);
+      await storePendingSignup(storage, uid, keepStillPending(res.remaining, current));
+    }
+    return res;
+  })().catch(() => null);
+  firstSave = run;
+  run.then(() => { if (firstSave === run) firstSave = null; });
+  return run;
+}
+// PendingSaveBanner waits for this before its own retry, so a signup still
+// saving is not sent a second time.
+export const settleFirstSave = () => firstSave || Promise.resolve();
 
 // read() once, then again after each delay while it resolves null.
 export async function firstResult(read, delays = [], sleep = defaultSleep, shouldStop = () => false) {

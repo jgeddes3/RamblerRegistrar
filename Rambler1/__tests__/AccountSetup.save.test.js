@@ -53,7 +53,7 @@ jest.mock('../components/PrivacyPolicyModal', () => {
 jest.mock('../styleComponents/BackgroundImage', () => ({ children }) => children);
 
 import AccountSetup from '../AccountSetup';
-import { PENDING_SIGNUP_KEY } from '../signup-save';
+import { PENDING_SIGNUP_KEY, settleFirstSave } from '../signup-save';
 
 const signUp = async ({ optOut = false } = {}) => {
   await render(<AccountSetup />);
@@ -79,7 +79,7 @@ beforeEach(() => {
 test('opting out on a document is saved with the new account', async () => {
   mockSaveProfile.mockResolvedValue({ success: true });
   await signUp({ optOut: true });
-  expect(mockSaveProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ dataSaleOptOut: true }));
+  expect(mockSaveProfile.mock.calls[0].slice(0, 2)).toEqual(['u1', expect.objectContaining({ dataSaleOptOut: true })]);
   expect(mockCtx.setDataSaleOptOut).toHaveBeenCalledWith(true);
 });
 
@@ -93,6 +93,7 @@ test('leaving the switch alone records no choice either way', async () => {
 test('a failed profile save is kept on the phone, and the user still gets in', async () => {
   mockSaveProfile.mockResolvedValue(null); // the data layer's "failed"
   await signUp();
+  await settleFirstSave();
   const pending = JSON.parse(mockStore.get(PENDING_SIGNUP_KEY));
   expect(pending.uid).toBe('u1');
   expect(pending.remaining.profile).toMatchObject({ selectedProgramId: 'p1' });
@@ -102,6 +103,21 @@ test('a failed profile save is kept on the phone, and the user still gets in', a
 test('a clean save leaves nothing pending', async () => {
   mockSaveProfile.mockResolvedValue({ success: true });
   await signUp();
+  await settleFirstSave();
+  expect(mockStore.has(PENDING_SIGNUP_KEY)).toBe(false);
+});
+
+test('the app opens as soon as the account exists, without waiting for the saves', async () => {
+  let finish;
+  mockSaveProfile.mockImplementation(() => new Promise((r) => { finish = r; })); // a slow connection
+  await signUp(); // resolves once the user is let in
+  // The profile write was already handed over (and told the account is new,
+  // so it does not ask the server first), and the details are on the phone.
+  expect(mockSaveProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ selectedProgramId: 'p1' }), undefined, { isNew: true });
+  expect(JSON.parse(mockStore.get(PENDING_SIGNUP_KEY)).remaining.courseCodes).toEqual(['COMP 170']);
+
+  finish({ success: true });
+  await settleFirstSave();
   expect(mockStore.has(PENDING_SIGNUP_KEY)).toBe(false);
 });
 

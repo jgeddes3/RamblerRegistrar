@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { AppState } from 'react-native';
-import { onAuthChange, ensureAnonymousSignIn } from './auth';
+import { onAuthChange, ensureAnonymousSignIn, isFreshAnonymous } from './auth';
 import { fetchUserProfile, fetchProgramById, fetchQuizResults, fetchUserCourses, fetchCourseDetail, fetchUserLocations, fetchFocusAreaById } from './firestore-data';
 import { loadUserState, restoreRetryDelayMs, RESTORE_GRACE_MS, AUTH_RELOAD_TIMEOUT_MS } from './profile-restore';
 
@@ -155,7 +155,9 @@ export const AppProvider = ({ children }) => {
         // Bounded: on a stalled connection reload() can sit for 30 s with the
         // whole app waiting behind it. If it lands late and the session turns
         // out to be a real account, handle the user again.
-        if (firebaseUser.isAnonymous) {
+        // Skipped for a session this launch created itself (first launch,
+        // after sign-out): there is no older copy it could be a stale view of.
+        if (firebaseUser.isAnonymous && !isFreshAnonymous(firebaseUser)) {
           const reload = Promise.resolve().then(() => firebaseUser.reload());
           const outcome = await Promise.race([
             reload.then(() => 'done', () => 'failed'),

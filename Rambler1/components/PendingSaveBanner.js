@@ -9,7 +9,7 @@ import { saveUserProfile, saveQuizResults, addUserCourse, fetchSignupSaveState }
 import { useAppContext } from '../AppContext';
 import {
   saveSignupData, readPendingSignup, storePendingSignup, clearPendingSignup, RETRY_DELAYS_MS,
-  pruneAgainstServer, isNothingPending, firstResult, keepStillPending, trackRetry,
+  pruneAgainstServer, isNothingPending, firstResult, keepStillPending, trackRetry, settleFirstSave,
 } from '../signup-save';
 import { isDeletingAccount } from '../account-deletion';
 import ErrorState from './ErrorState';
@@ -27,6 +27,11 @@ export default function PendingSaveBanner({ retryDelays = RETRY_DELAYS_MS }) {
     if (!uid || runningRef.current || isDeletingAccount()) return;
     runningRef.current = true;
     try {
+      // Right after signup the first save is still on its way (AccountSetup
+      // started it and opened the app): wait for it rather than send it all
+      // again. What it couldn't save is what's pending below.
+      await settleFirstSave();
+      if (isDeletingAccount()) return;
       const pending = await readPendingSignup(AsyncStorage, uid);
       if (!pending) {
         setFailed(false);

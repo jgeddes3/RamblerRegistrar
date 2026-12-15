@@ -8,6 +8,7 @@ let mockAuthCallback = null;
 jest.mock('../auth', () => ({
   onAuthChange: (cb) => { mockAuthCallback = cb; return () => {}; },
   ensureAnonymousSignIn: jest.fn(async () => null),
+  isFreshAnonymous: (u) => !!u && u.fresh === true,
 }));
 
 jest.mock('../firestore-data', () => ({
@@ -118,4 +119,16 @@ test('anonymous sessions have nothing to restore and are ready at once', async (
   await waitFor(() => expect(state().authLoading).toBe(false));
   expect(state()).toEqual({ authLoading: false, isLoggedIn: false, profileStatus: 'ready', major: null });
   expect(mockApi.fetchUserProfile).not.toHaveBeenCalled();
+  // Restored from storage: it may be a stale copy of a real account, so it
+  // is checked with the server.
+  expect(anonUser.reload).toHaveBeenCalled();
+});
+
+test('an anonymous session created in this launch is not checked with the server again', async () => {
+  const fresh = { ...anonUser, uid: 'fresh', fresh: true, reload: jest.fn(() => new Promise(() => {})) };
+  await render(<AppProvider><Probe /></AppProvider>);
+  await signInAs(fresh);
+  await waitFor(() => expect(state().authLoading).toBe(false));
+  expect(fresh.reload).not.toHaveBeenCalled();
+  expect(state().isLoggedIn).toBe(false);
 });

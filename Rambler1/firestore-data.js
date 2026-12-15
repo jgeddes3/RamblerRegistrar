@@ -617,7 +617,11 @@ export const fetchUserProfile = async (uid) => {
 
 // Save user profile. Sends ONLY fields the firestore.rules profile validator
 // allows; graduationYear/classYear are coerced to strings (rules: optStr).
-export const saveUserProfile = async (uid, profileData, _authToken) => {
+// options.isNew: the account was created a moment ago (sign-up), so there is
+// no profile yet. The existence read is skipped, which also means the write
+// is handed to Firestore before this function first yields: reads that start
+// after the call see it, acknowledged or not.
+export const saveUserProfile = async (uid, profileData, _authToken, options) => {
   try {
     const userId = resolveUid(uid);
     if (!userId) return null;
@@ -695,13 +699,17 @@ export const saveUserProfile = async (uid, profileData, _authToken) => {
     // to take the whole save down with it (lost focus/minor/flag saves).
     // createdAt is optional in the rules and merge:true never disturbs a
     // stored one, so on read failure just skip the stamp and save anyway.
-    try {
-      const existing = await getDoc(ref);
-      if (!existing.exists()) {
-        payload.createdAt = serverTimestamp();
+    if (options && options.isNew) {
+      payload.createdAt = serverTimestamp();
+    } else {
+      try {
+        const existing = await getDoc(ref);
+        if (!existing.exists()) {
+          payload.createdAt = serverTimestamp();
+        }
+      } catch (e) {
+        // Unknown existence — omit createdAt, proceed with the write.
       }
-    } catch (e) {
-      // Unknown existence — omit createdAt, proceed with the write.
     }
     await setDoc(ref, payload, { merge: true });
     return { success: true };

@@ -798,7 +798,8 @@ const inScheduleQueue = (fn) => {
 
 // Told after every schedule write settles (whichever term, and whether or not
 // it changed anything), so what is derived from a schedule can be rebuilt:
-// the leave-by reminders set on the phone (components/LeaveByGate.js).
+// the leave-by reminders set on the phone and the widget's snapshot
+// (components/DeviceScheduleGate.js).
 const scheduleListeners = new Set();
 export const subscribeScheduleChanges = (listener) => {
   scheduleListeners.add(listener);

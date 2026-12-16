@@ -1,14 +1,22 @@
-// LeaveByGate — renders nothing; keeps the phone's leave-by reminders in step
-// with the account (leave-by-reminders.js does the work).
+// DeviceScheduleGate — renders nothing; keeps what THIS PHONE holds about the
+// schedule in step with the account:
+//   - the leave-by reminders it has scheduled (leave-by-reminders.js), and
+//   - the snapshot its Home Screen widget draws from (widget-bridge.js).
+// Both are built from the same thing, the schedule for the term in session,
+// so one sync reads it once and feeds both.
 //
-// It syncs when any of what the reminders are built from changes:
-//   - who is signed in (signing out cancels them),
-//   - the switch in Profile,
+// It syncs when any of what they are built from changes:
+//   - who is signed in (signing out cancels the reminders and clears the
+//     snapshot),
+//   - the reminders switch in Profile,
 //   - the home address,
 //   - the schedule (firestore-data tells it after every schedule write),
 //   - and when the app comes back to the foreground, at most every few hours:
 //     reminders are only set a few weeks ahead, so they need topping up, and
 //     a section's time can change in LOCUS.
+//
+// With reminders off and no widget in the build (Android, web) a sync reads
+// nothing: it only makes sure no reminders are left scheduled.
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,13 +25,15 @@ import {
   fetchSchedule, getSectionsByClassNumbers, fetchBuildings, subscribeScheduleChanges,
 } from '../firestore-data';
 import { useLeaveBy, hydrateLeaveBy, refreshLeaveByReminders } from '../leave-by-reminders';
+import { loadInSessionSchedule, once } from '../in-session-schedule';
+import { refreshWidgetSnapshot, widgetSupported } from '../widget-bridge';
 
 const API = { fetchSchedule, getSectionsByClassNumbers, fetchBuildings };
 
 export const FOREGROUND_RESYNC_MS = 6 * 60 * 60 * 1000;
 export const SCHEDULE_SETTLE_MS = 1500; // several quick edits make one sync
 
-export default function LeaveByGate() {
+export default function DeviceScheduleGate() {
   const { user, authLoading, userLocations, profileStatus } = useAppContext();
   const uid = user && !user.isAnonymous ? user.uid : null;
   const leaveBy = useLeaveBy();
@@ -31,6 +41,8 @@ export default function LeaveByGate() {
   // still belongs to whoever was signed in before.
   const enabled = leaveBy.uid === uid && leaveBy.enabled;
   const hydrated = leaveBy.uid === uid;
+  // Whether anything here follows the schedule at all.
+  const follows = !!uid && (enabled || widgetSupported());
 
   const home = (userLocations || []).find((l) => l.is_primary) || null;
   const homeKey = home ? `${home.latitude},${home.longitude}` : '';
@@ -40,9 +52,14 @@ export default function LeaveByGate() {
   const lastSyncRef = useRef(0);
   const sync = useCallback(async () => {
     lastSyncRef.current = Date.now();
-    const status = await refreshLeaveByReminders({ uid, enabled, home: homeRef.current, api: API });
+    // One read, shared; never started if neither side asks for it.
+    const load = once(() => loadInSessionSchedule({ uid, api: API }));
+    const [reminders, widget] = await Promise.all([
+      refreshLeaveByReminders({ uid, enabled, home: homeRef.current, load }),
+      refreshWidgetSnapshot({ uid, home: homeRef.current, load }),
+    ]);
     // A failed sync should not hold off the next foreground retry.
-    if (status && status.state === 'failed') lastSyncRef.current = 0;
+    if ((reminders && reminders.state === 'failed') || widget === 'failed') lastSyncRef.current = 0;
   }, [uid, enabled]);
 
   // Read this account's choice once auth has settled.
@@ -62,7 +79,7 @@ export default function LeaveByGate() {
 
   // The schedule changed.
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!follows) return undefined;
     let timer = null;
     const stop = subscribeScheduleChanges(() => {
       clearTimeout(timer);
@@ -72,16 +89,16 @@ export default function LeaveByGate() {
       clearTimeout(timer);
       stop();
     };
-  }, [enabled, sync]);
+  }, [follows, sync]);
 
   // Back in the foreground.
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!follows) return undefined;
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'active' && Date.now() - lastSyncRef.current > FOREGROUND_RESYNC_MS) sync();
     });
     return () => sub.remove();
-  }, [enabled, sync]);
+  }, [follows, sync]);
 
   return null;
 }

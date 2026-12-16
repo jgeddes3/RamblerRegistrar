@@ -1,4 +1,5 @@
-// LeaveByGate.test.js — when the phone's leave-by reminders get rebuilt.
+// DeviceScheduleGate.test.js — when the phone's leave-by reminders and the
+// widget's snapshot get rebuilt, from one read of the schedule.
 // RNTL v14: render() is ASYNC — always `await render(...)`.
 import React from 'react';
 import { AppState } from 'react-native';
@@ -25,9 +26,16 @@ jest.mock('../leave-by-reminders', () => {
   return { ...actual, refreshLeaveByReminders: (...a) => mockRefresh(...a) };
 });
 jest.mock('expo-notifications', () => ({}));
+const mockWidgetRefresh = jest.fn();
+let mockWidgetSupported = false;
+jest.mock('../widget-bridge', () => ({
+  refreshWidgetSnapshot: (...a) => mockWidgetRefresh(...a),
+  widgetSupported: () => mockWidgetSupported,
+}));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import LeaveByGate, { FOREGROUND_RESYNC_MS, SCHEDULE_SETTLE_MS } from '../components/LeaveByGate';
+import DeviceScheduleGate, { FOREGROUND_RESYNC_MS, SCHEDULE_SETTLE_MS } from '../components/DeviceScheduleGate';
+import { fetchSchedule, getSectionsByClassNumbers, fetchBuildings } from '../firestore-data';
 import { LEAVE_BY_PREF_KEY, setLeaveByEnabled, __resetLeaveByForTests } from '../leave-by-reminders';
 
 let appStateListener = null;
@@ -44,6 +52,11 @@ beforeEach(async () => {
   mockScheduleListener = null;
   mockStopSchedule.mockReset();
   mockRefresh.mockReset().mockResolvedValue({ state: 'set', count: 1 });
+  mockWidgetRefresh.mockReset().mockResolvedValue('unsupported');
+  mockWidgetSupported = false;
+  fetchSchedule.mockReset().mockResolvedValue({ section_ids: ['1'] });
+  getSectionsByClassNumbers.mockReset().mockResolvedValue([{ class_number: '1' }]);
+  fetchBuildings.mockReset().mockResolvedValue([{ id: 'cuneo', name: 'Cuneo Hall' }]);
   appStateListener = null;
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, l) => {
     appStateListener = l;
@@ -57,14 +70,14 @@ afterEach(() => {
 
 test('signed in with reminders on: syncs with the account, the choice and the home address', async () => {
   await turnOn();
-  await render(<LeaveByGate />);
+  await render(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   expect(lastCall()).toMatchObject({ uid: 'u1', enabled: true, home: HOME });
-  expect(typeof lastCall().api.fetchSchedule).toBe('function');
+  expect(typeof lastCall().load).toBe('function');
 });
 
 test('reminders off: one sync that says so (it cancels anything left over)', async () => {
-  await render(<LeaveByGate />);
+  await render(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   expect(lastCall()).toMatchObject({ uid: 'u1', enabled: false });
   expect(mockScheduleListener).toBeNull(); // nothing to keep in step
@@ -72,7 +85,7 @@ test('reminders off: one sync that says so (it cancels anything left over)', asy
 
 test("another account's choice on this phone does not carry over", async () => {
   await turnOn('someone-else');
-  await render(<LeaveByGate />);
+  await render(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   expect(lastCall()).toMatchObject({ uid: 'u1', enabled: false });
 });
@@ -80,7 +93,7 @@ test("another account's choice on this phone does not carry over", async () => {
 test('waits for auth and for the saved profile before touching anything', async () => {
   await turnOn();
   mockCtx.authLoading = true;
-  const view = await render(<LeaveByGate />);
+  const view = await render(<DeviceScheduleGate />);
   await new Promise((r) => setTimeout(r, 20));
   expect(mockRefresh).not.toHaveBeenCalled();
 
@@ -89,19 +102,19 @@ test('waits for auth and for the saved profile before touching anything', async 
   mockCtx.authLoading = false;
   mockCtx.profileStatus = 'failed';
   mockCtx.userLocations = [];
-  await view.rerender(<LeaveByGate />);
+  await view.rerender(<DeviceScheduleGate />);
   await new Promise((r) => setTimeout(r, 20));
   expect(mockRefresh).not.toHaveBeenCalled();
 
   mockCtx.profileStatus = 'ready';
   mockCtx.userLocations = [HOME];
-  await view.rerender(<LeaveByGate />);
+  await view.rerender(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   expect(lastCall()).toMatchObject({ uid: 'u1', enabled: true, home: HOME });
 });
 
 test('flipping the switch syncs again with the new choice', async () => {
-  await render(<LeaveByGate />);
+  await render(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   await act(async () => { await setLeaveByEnabled(AsyncStorage, 'u1', true); });
   await waitFor(() => expect(lastCall()).toMatchObject({ enabled: true }));
@@ -111,28 +124,28 @@ test('flipping the switch syncs again with the new choice', async () => {
 
 test('a new home address syncs again', async () => {
   await turnOn();
-  const view = await render(<LeaveByGate />);
+  const view = await render(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   const moved = { is_primary: 1, latitude: 41.95, longitude: -87.65 };
   mockCtx.userLocations = [moved];
-  await view.rerender(<LeaveByGate />);
+  await view.rerender(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(2));
   expect(lastCall().home).toBe(moved);
 });
 
 test('signing out syncs as nobody', async () => {
   await turnOn();
-  const view = await render(<LeaveByGate />);
+  const view = await render(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   mockCtx.user = null;
   mockCtx.userLocations = [];
-  await view.rerender(<LeaveByGate />);
+  await view.rerender(<DeviceScheduleGate />);
   await waitFor(() => expect(lastCall()).toMatchObject({ uid: null, enabled: false }));
 });
 
 test('schedule edits sync once after they settle', async () => {
   await turnOn();
-  await render(<LeaveByGate />);
+  await render(<DeviceScheduleGate />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   jest.useFakeTimers();
   mockScheduleListener();
@@ -150,7 +163,7 @@ test('coming back to the foreground syncs only after a few hours, or after a fai
   let clock = 1_800_000_000_000;
   Date.now = () => clock;
   try {
-    await render(<LeaveByGate />);
+    await render(<DeviceScheduleGate />);
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
 
     await act(async () => appStateListener('active'));
@@ -169,4 +182,61 @@ test('coming back to the foreground syncs only after a few hours, or after a fai
   } finally {
     Date.now = realNow;
   }
+});
+
+// ---- the widget's snapshot -------------------------------------------------------
+const lastWidgetCall = () => mockWidgetRefresh.mock.calls[mockWidgetRefresh.mock.calls.length - 1][0];
+
+test('the widget is refreshed in the same sync, from the same single read', async () => {
+  mockWidgetSupported = true;
+  await turnOn();
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalled());
+  expect(lastWidgetCall()).toMatchObject({ uid: 'u1', home: HOME });
+
+  // Both sides are handed the same loader; using it twice reads once.
+  expect(lastWidgetCall().load).toBe(lastCall().load);
+  const [a, b] = await Promise.all([lastWidgetCall().load(), lastCall().load()]);
+  expect(a).toBe(b);
+  expect(fetchSchedule).toHaveBeenCalledTimes(1);
+});
+
+test('a widget alone (reminders off) still follows schedule edits and the foreground', async () => {
+  mockWidgetSupported = true;
+  mockWidgetRefresh.mockResolvedValue('written');
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(1));
+  expect(mockScheduleListener).not.toBeNull();
+  expect(appStateListener).not.toBeNull();
+
+  jest.useFakeTimers();
+  mockScheduleListener();
+  await act(async () => { jest.advanceTimersByTime(SCHEDULE_SETTLE_MS); });
+  expect(mockWidgetRefresh).toHaveBeenCalledTimes(2);
+});
+
+test('no widget in the build and reminders off: nothing is read', async () => {
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(fetchSchedule).not.toHaveBeenCalled();
+  expect(appStateListener).toBeNull();
+});
+
+test('signing out refreshes the widget as nobody (which clears it)', async () => {
+  mockWidgetSupported = true;
+  const view = await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(1));
+  mockCtx.user = null;
+  mockCtx.userLocations = [];
+  await view.rerender(<DeviceScheduleGate />);
+  await waitFor(() => expect(lastWidgetCall()).toMatchObject({ uid: null }));
+});
+
+test('a widget sync that failed is retried on the next return to the foreground', async () => {
+  mockWidgetSupported = true;
+  mockWidgetRefresh.mockResolvedValue('failed');
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(1));
+  await act(async () => appStateListener('active'));
+  expect(mockWidgetRefresh).toHaveBeenCalledTimes(2);
 });

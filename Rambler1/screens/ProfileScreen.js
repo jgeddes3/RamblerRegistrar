@@ -342,7 +342,7 @@ const ProfileScreen = ({ visible, onClose }) => {
   };
 
   // Leave-by reminders: a choice kept on this phone (leave-by-reminders.js).
-  // Turning it on asks for notification permission first; LeaveByGate sees
+  // Turning it on asks for notification permission first; DeviceScheduleGate sees
   // the change and sets or cancels the reminders.
   const leaveBy = useLeaveBy();
   const leaveByOn = !!user && leaveBy.uid === user.uid && leaveBy.enabled;
@@ -887,7 +887,7 @@ const ProfileScreen = ({ visible, onClose }) => {
               </TouchableOpacity>
 
               {/* Leave-by reminders: local notifications built from the same
-                  leave-by time the Schedule map shows (LeaveByGate keeps
+                  leave-by time the Schedule map shows (DeviceScheduleGate keeps
                   them in step). Phones only: the web app can't schedule one. */}
               {savedHome && Platform.OS !== 'web' ? (
                 <View style={s.priorityRow}>

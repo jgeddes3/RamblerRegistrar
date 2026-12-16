@@ -106,7 +106,7 @@ test('once on, the line under it says what the phone will do', async () => {
   await render(<ProfileScreen visible onClose={() => {}} />);
   expect(screen.queryByText(/Next reminder/)).toBeNull(); // first sync not finished
 
-  // LeaveByGate's sync reports through the same store; stand in for it here.
+  // DeviceScheduleGate's sync reports through the same store; stand in for it here.
   const { refreshLeaveByReminders } = require('../leave-by-reminders');
   const Notifications = require('expo-notifications');
   Notifications.getPermissionsAsync.mockResolvedValueOnce({ status: 'denied' });

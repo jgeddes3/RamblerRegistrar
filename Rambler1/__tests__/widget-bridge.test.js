@@ -1,0 +1,193 @@
+// widget-bridge.test.js — handing the snapshot to the widget: nothing throws,
+// no widget means no-ops, and an unchanged schedule isn't written twice.
+import { Platform } from 'react-native';
+
+// A stand-in for the Swift module: one string per (group, key).
+const mockStore = new Map();
+let mockModule = null;
+let mockStorageMissing = false; // a build without the App Group entitlement
+const mockReloads = [];
+const makeModule = () => ({
+  writeSnapshot: jest.fn(async (json, group, key, kind) => {
+    if (mockStorageMissing) return false;
+    mockStore.set(`${group}|${key}`, json);
+    mockReloads.push(kind);
+    return true;
+  }),
+  clearSnapshot: jest.fn(async (group, key, kind) => {
+    if (mockStorageMissing) return false;
+    mockStore.delete(`${group}|${key}`);
+    mockReloads.push(kind);
+    return true;
+  }),
+  readSnapshot: jest.fn(async (group, key) => mockStore.get(`${group}|${key}`) ?? null),
+});
+const mockRequire = jest.fn(() => mockModule);
+jest.mock('expo', () => ({ requireOptionalNativeModule: (...a) => mockRequire(...a) }));
+
+import {
+  APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND, widgetSupported, writeWidgetSnapshot, clearWidgetSnapshot,
+  readWidgetSnapshot, refreshWidgetSnapshot, __resetWidgetBridgeForTests,
+} from '../widget-bridge';
+
+const TERM = { code: '1266', label: 'Fall 2026' };
+const SECTION = {
+  class_number: '1', subject: 'COMP', catalog_number: '271', title: 'Data Structures', meeting_days: 'MoWeFr',
+  meeting_time_start: '10:25AM', meeting_time_end: '11:15AM', building: 'Cuneo Hall', room: '109',
+};
+const BUILDINGS = [{ id: 'cuneo', name: 'Cuneo Hall', latitude: 41.9990, longitude: -87.6570, campus: 'LSC' }];
+const HOME = { latitude: 41.9960, longitude: -87.6570 };
+const ok = (sections = [SECTION]) => ({ state: 'ok', term: TERM, sections, buildings: BUILDINGS });
+const stored = () => JSON.parse(mockStore.get(`${APP_GROUP}|${SNAPSHOT_KEY}`) || 'null');
+const refresh = (over = {}) => refreshWidgetSnapshot({ uid: 'u1', home: HOME, load: async () => ok(), ...over });
+
+const realOS = Platform.OS;
+beforeEach(() => {
+  Platform.OS = 'ios';
+  mockStore.clear();
+  mockReloads.length = 0;
+  mockStorageMissing = false;
+  mockModule = makeModule();
+  mockRequire.mockClear();
+  __resetWidgetBridgeForTests();
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+});
+afterEach(() => {
+  Platform.OS = realOS;
+  console.log.mockRestore();
+});
+
+describe('the native module', () => {
+  test('is looked up once, by name, on iOS only', () => {
+    expect(widgetSupported()).toBe(true);
+    expect(widgetSupported()).toBe(true);
+    expect(mockRequire).toHaveBeenCalledTimes(1);
+    expect(mockRequire).toHaveBeenCalledWith('RamblerWidgetBridge');
+  });
+
+  test('Android, web, or a build without it: unsupported, and every call is a quiet no-op', async () => {
+    for (const os of ['android', 'web']) {
+      __resetWidgetBridgeForTests();
+      Platform.OS = os;
+      expect(widgetSupported()).toBe(false);
+    }
+    expect(mockRequire).not.toHaveBeenCalled();
+
+    __resetWidgetBridgeForTests();
+    Platform.OS = 'ios';
+    mockModule = null; // Expo Go, or a build made before the module existed
+    expect(widgetSupported()).toBe(false);
+    expect(await writeWidgetSnapshot({ v: 1 })).toBe(false);
+    expect(await clearWidgetSnapshot()).toBe(false);
+    expect(await readWidgetSnapshot()).toBeNull();
+    const load = jest.fn();
+    expect(await refresh({ load })).toBe('unsupported');
+    expect(load).not.toHaveBeenCalled(); // nothing is read for a widget that isn't there
+  });
+
+  test('a lookup that throws counts as not there', () => {
+    mockRequire.mockImplementationOnce(() => { throw new Error('no native modules'); });
+    expect(widgetSupported()).toBe(false);
+  });
+});
+
+describe('write, read, clear', () => {
+  test('the snapshot goes in as one JSON string under the shared names, and the widget is told', async () => {
+    expect(await writeWidgetSnapshot({ v: 1, blocks: [] })).toBe(true);
+    expect(mockModule.writeSnapshot).toHaveBeenCalledWith(
+      '{"v":1,"blocks":[]}', 'group.com.johngeddes.ramblerregistrar', 'nextClassSnapshot', 'NextClassWidget');
+    expect(mockReloads).toEqual([WIDGET_KIND]);
+    expect(await readWidgetSnapshot()).toEqual({ v: 1, blocks: [] });
+    expect(await clearWidgetSnapshot()).toBe(true);
+    expect(await readWidgetSnapshot()).toBeNull();
+  });
+
+  test('a native call that throws is false, not a crash', async () => {
+    mockModule.writeSnapshot.mockRejectedValue(new Error('boom'));
+    mockModule.clearSnapshot.mockRejectedValue(new Error('boom'));
+    mockModule.readSnapshot.mockRejectedValue(new Error('boom'));
+    expect(await writeWidgetSnapshot({ v: 1 })).toBe(false);
+    expect(await clearWidgetSnapshot()).toBe(false);
+    expect(await readWidgetSnapshot()).toBeNull();
+  });
+
+  test('nothing to write is false without calling native', async () => {
+    expect(await writeWidgetSnapshot(null)).toBe(false);
+    expect(mockModule.writeSnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe('refreshWidgetSnapshot', () => {
+  test('signed in: builds the snapshot from the schedule and stores it', async () => {
+    expect(await refresh()).toBe('written');
+    const snapshot = stored();
+    expect(snapshot).toMatchObject({ v: 1, term: { code: '1266', label: 'Fall 2026' } });
+    expect(snapshot.blocks.map((b) => b.weekday)).toEqual([2, 4, 6]);
+    expect(Object.keys(snapshot.leaveBy)).toEqual(['2', '4', '6']);
+  });
+
+  test('an unchanged schedule is not written or redrawn again; a changed one is', async () => {
+    await refresh();
+    expect(await refresh()).toBe('unchanged');
+    expect(mockModule.writeSnapshot).toHaveBeenCalledTimes(1);
+
+    const moved = { ...SECTION, meeting_days: 'TuTh' };
+    expect(await refresh({ load: async () => ok([moved]) })).toBe('written');
+    expect(stored().blocks.map((b) => b.weekday)).toEqual([3, 5]);
+    // Moving house changes the leave-by times, so that is a change too.
+    expect(await refresh({ load: async () => ok([moved]), home: null })).toBe('written');
+    expect(stored().leaveBy).toEqual({});
+  });
+
+  test('summer and an empty schedule are written: the widget should say so, not show last term', async () => {
+    await refresh();
+    expect(await refresh({ load: async () => ({ state: 'summer' }) })).toBe('written');
+    expect(stored()).toMatchObject({ term: null, blocks: [] });
+    expect(await refresh({ load: async () => ok([]) })).toBe('written');
+    expect(stored()).toMatchObject({ term: { code: '1266' }, blocks: [] });
+  });
+
+  test('a failed read leaves what the widget has alone', async () => {
+    await refresh();
+    const before = mockStore.get(`${APP_GROUP}|${SNAPSHOT_KEY}`);
+    expect(await refresh({ load: async () => ({ state: 'failed' }) })).toBe('failed');
+    expect(await refresh({ load: async () => { throw new Error('offline'); } })).toBe('failed');
+    expect(mockStore.get(`${APP_GROUP}|${SNAPSHOT_KEY}`)).toBe(before);
+  });
+
+  test('nobody signed in: the snapshot is cleared, once, without reading anything', async () => {
+    await refresh();
+    const load = jest.fn();
+    expect(await refresh({ uid: null, load })).toBe('cleared');
+    expect(stored()).toBeNull();
+    expect(await refresh({ uid: null, load })).toBe('cleared');
+    expect(mockModule.clearSnapshot).toHaveBeenCalledTimes(1);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test("the next account's schedule is written even if it matches the last one's", async () => {
+    await refresh();
+    expect(await refresh({ uid: null })).toBe('cleared');
+    expect(await refresh({ uid: 'u2' })).toBe('written');
+    expect(stored()).not.toBeNull();
+  });
+
+  test('a build without the App Group: failed, and tried again next time', async () => {
+    mockStorageMissing = true;
+    expect(await refresh()).toBe('failed');
+    expect(await refresh({ uid: null })).toBe('failed');
+    mockStorageMissing = false;
+    expect(await refresh()).toBe('written');
+  });
+
+  test('syncs run in the order asked: a sign-out lands after a write already under way', async () => {
+    let release;
+    const slow = () => new Promise((r) => { release = () => r(ok()); });
+    const first = refresh({ load: slow });
+    const second = refresh({ uid: null });
+    await new Promise((r) => setTimeout(r, 0));
+    release();
+    expect(await Promise.all([first, second])).toEqual(['written', 'cleared']);
+    expect(stored()).toBeNull();
+  });
+});

@@ -28,6 +28,11 @@
       "bundleIdentifier": "com.johngeddes.ramblerregistrar",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.johngeddes.ramblerregistrar"
+        ]
       }
     },
     "android": {

@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import * as theme from '../theme';
 
-const HEX_CEILING = 538;
+const HEX_CEILING = 536;
 
 const ROOT = path.join(__dirname, '..');
 const SKIP_DIRS = new Set(['node_modules', '__tests__', '.expo', 'assets', 'data', 'coverage']);

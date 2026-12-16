@@ -12,6 +12,7 @@ import { initDatabase } from './Database';
 import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, registerAndSaveToken } from './push';
 import SeatAlertGate from './components/SeatAlertGate';
+import LeaveByGate from './components/LeaveByGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
 import { AppProvider, useAppContext } from './AppContext';
 import { saveUserProfile } from './firestore-data';
@@ -398,6 +399,7 @@ const App = () => {
       <ToastProvider>
       <PushTokenGate />
       <SeatAlertGate />
+      <LeaveByGate />
       <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={onLayoutRootView}>
         <NavigationContainer
           theme={{

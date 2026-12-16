@@ -792,8 +792,23 @@ let scheduleChain = Promise.resolve();
 const inScheduleQueue = (fn) => {
   const run = scheduleChain.then(fn, fn);
   scheduleChain = run.then(() => {}, () => {});
+  run.then(scheduleChanged, () => {});
   return run;
 };
+
+// Told after every schedule write settles (whichever term, and whether or not
+// it changed anything), so what is derived from a schedule can be rebuilt:
+// the leave-by reminders set on the phone (components/LeaveByGate.js).
+const scheduleListeners = new Set();
+export const subscribeScheduleChanges = (listener) => {
+  scheduleListeners.add(listener);
+  return () => scheduleListeners.delete(listener);
+};
+function scheduleChanged() {
+  scheduleListeners.forEach((listener) => {
+    try { listener(); } catch (e) { /* a listener must not break a save */ }
+  });
+}
 
 export const saveSchedule = (uid, termCode, sectionIds, name) =>
   inScheduleQueue(() => writeSchedule(uid, termCode, sectionIds, name));
@@ -830,6 +845,7 @@ export const deleteSchedule = async (uid, termCode) => {
     const userId = resolveUid(uid);
     if (!userId || !termCode) return null;
     await deleteDoc(doc(db, 'users', userId, 'schedules', String(termCode)));
+    scheduleChanged();
     return { success: true };
   } catch (error) {
     logError('deleteSchedule', error);

@@ -9,21 +9,28 @@ import { fetchPrograms, fetchCourses, addUserCourse, removeUserCourse, saveUserP
 import { eraseAccountData, deletionErrorMessage, setDeletingAccount } from '../account-deletion';
 import { PENDING_SIGNUP_KEY, forgetPendingCourse, settleRetry } from '../signup-save';
 import { SAVED_EVENTS_KEY } from '../saved-events';
+import {
+  LEAVE_BY_PREF_KEY, useLeaveBy, setLeaveByEnabled, ensureNotificationPermission, leaveByStatusLine,
+} from '../leave-by-reminders';
+import { LEAD_MINUTES } from '../leave-by';
 import { geocodeAddress, suggestAddresses } from '../campus-api';
 import showAlert from '../alert';
 import { canEditProfile, programEdit, minorToggleEdit, priorityEdit } from '../profile-edits';
 import { filterCourses, setCourseSelected } from '../course-list';
 import { afterModalDismiss } from '../modal-sequencing';
-import { STONE, INK, DANGER, FONT_SEMI, FONT, FONT_MED, MAROON } from '../theme';
+import { STONE, INK, DANGER, FONT_SEMI, FONT, FONT_MED, MAROON, SURFACE } from '../theme';
 import { slopTo } from '../components/ui/hitSlop';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 
 // What this phone keeps for an account, removed when the account is deleted:
-// Search's recent searches, any signup details still waiting to save, and
-// the campus events added to "my day".
-const LOCAL_ACCOUNT_KEYS = ['@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY];
+// Search's recent searches, any signup details still waiting to save, the
+// campus events added to "my day", and the leave-by reminders choice.
+const LOCAL_ACCOUNT_KEYS = ['@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY, LEAVE_BY_PREF_KEY];
 const clearAccountLocalData = () => AsyncStorage.multiRemove(LOCAL_ACCOUNT_KEYS);
+
+// Every switch on this screen: grey when off, maroon when on.
+const SWITCH_TRACK = { false: '#D8D8D8', true: MAROON };
 
 // One row of the Courses Taken list. Memoized: with ~2,000 courses a tap
 // must re-render the row that changed, not the whole list.
@@ -332,6 +339,31 @@ const ProfileScreen = ({ visible, onClose }) => {
         await saveUserProfile(user.uid, { dataSaleOptOut: optedOut === true });
       }
     } catch (e) {}
+  };
+
+  // Leave-by reminders: a choice kept on this phone (leave-by-reminders.js).
+  // Turning it on asks for notification permission first; LeaveByGate sees
+  // the change and sets or cancels the reminders.
+  const leaveBy = useLeaveBy();
+  const leaveByOn = !!user && leaveBy.uid === user.uid && leaveBy.enabled;
+  const leaveByLine = leaveByStatusLine(leaveBy.status);
+  const [leaveByBusy, setLeaveByBusy] = useState(false);
+  const handleToggleLeaveBy = async (value) => {
+    if (!user || leaveByBusy) return;
+    setLeaveByBusy(true);
+    try {
+      if (value && !(await ensureNotificationPermission())) {
+        showAlert(
+          'Notifications are off',
+          'Turn on notifications for Rambler Registrar in your phone’s Settings, then switch this on again.'
+        );
+        return;
+      }
+      const stored = await setLeaveByEnabled(AsyncStorage, user.uid, value === true);
+      if (!stored) showAlert('Could not save', 'Your choice could not be stored on this phone. Please try again.');
+    } finally {
+      setLeaveByBusy(false);
+    }
   };
 
   const handleSelectFocus = async (areaOrNull) => {
@@ -762,7 +794,7 @@ const ProfileScreen = ({ visible, onClose }) => {
                   accessibilityLabel="Honors student"
                   value={isHonors === true}
                   onValueChange={(v) => handleTogglePriority('isHonors', v)}
-                  trackColor={{ false: '#D8D8D8', true: MAROON }}
+                  trackColor={SWITCH_TRACK}
                   thumbColor="#FFFFFF"
                 />
               </View>
@@ -775,7 +807,7 @@ const ProfileScreen = ({ visible, onClose }) => {
                   accessibilityLabel="Student-athlete"
                   value={isAthlete === true}
                   onValueChange={(v) => handleTogglePriority('isAthlete', v)}
-                  trackColor={{ false: '#D8D8D8', true: MAROON }}
+                  trackColor={SWITCH_TRACK}
                   thumbColor="#FFFFFF"
                 />
               </View>
@@ -799,7 +831,7 @@ const ProfileScreen = ({ visible, onClose }) => {
                   accessibilityLabel="Do not sell or share my personal information"
                   value={dataSaleOptOut === true}
                   onValueChange={(v) => handleToggleDataSale(v)}
-                  trackColor={{ false: '#D8D8D8', true: MAROON }}
+                  trackColor={SWITCH_TRACK}
                   thumbColor="#FFFFFF"
                 />
               </View>
@@ -853,6 +885,32 @@ const ProfileScreen = ({ visible, onClose }) => {
               >
                 <Text style={s.addressSaveBtnText}>{addressSaving ? 'Finding address...' : 'Save address'}</Text>
               </TouchableOpacity>
+
+              {/* Leave-by reminders: local notifications built from the same
+                  leave-by time the Schedule map shows (LeaveByGate keeps
+                  them in step). Phones only: the web app can't schedule one. */}
+              {savedHome && Platform.OS !== 'web' ? (
+                <View style={s.priorityRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.priorityRowLabel}>Leave-by reminders</Text>
+                    <Text style={s.priorityRowHint}>
+                      A notification {LEAD_MINUTES} minutes before it is time to leave for your
+                      first class of the day. Set on this phone only.
+                    </Text>
+                    {leaveByOn && leaveByLine ? (
+                      <Text style={s.priorityRowHint} accessibilityLiveRegion="polite">{leaveByLine}</Text>
+                    ) : null}
+                  </View>
+                  <Switch
+                    accessibilityLabel="Leave-by reminders"
+                    value={leaveByOn}
+                    onValueChange={handleToggleLeaveBy}
+                    disabled={leaveByBusy}
+                    trackColor={SWITCH_TRACK}
+                    thumbColor={SURFACE}
+                  />
+                </View>
+              ) : null}
             </View>
 
             {/* Focus Area — only for decided majors */}

@@ -31,6 +31,41 @@ Everything syncs to a backend server and caches locally on your phone so it work
 
 Backend infrastructure is built and working. UI is next.
 
+## Home Screen widget (iOS)
+
+A "Next Class" widget for the Home Screen and Lock Screen: the next class, where it is, and when to leave. It works from a small snapshot of the schedule that the app writes to storage the two share, so it keeps counting down without the app running.
+
+| Piece | Where | Language |
+|---|---|---|
+| Snapshot of the schedule | `Rambler1/widget-snapshot.js` | JS |
+| Hand-off to shared storage | `Rambler1/widget-bridge.js`, `Rambler1/modules/rambler-widget-bridge` | JS, Swift |
+| "What is next", and the words shown | `Rambler1/targets/widget/Core` | Swift (Foundation only) |
+| The widget and its views | `Rambler1/targets/widget` | Swift (WidgetKit, SwiftUI) |
+
+There is no `ios/` folder in the repo. `expo prebuild` generates the Xcode project, and `@bacons/apple-targets` adds the widget target to it from `Rambler1/targets/widget`.
+
+**Tests**
+
+```
+cd Rambler1
+npm test              # the snapshot, the bridge, and that the names agree across JS, Swift and config
+npm run test:swift    # the widget's own logic (needs a Mac with Xcode)
+```
+
+**What the Apple Developer account needs**
+
+| What | Value |
+|---|---|
+| App Group | `group.com.johngeddes.ramblerregistrar` |
+| App Groups capability on the app's App ID | `com.johngeddes.ramblerregistrar` |
+| A new App ID for the widget, with the same App Group | `com.johngeddes.ramblerregistrar.widget` |
+| Provisioning profiles | regenerated for the app (its entitlements changed), new for the widget |
+| Team ID in `Rambler1/app.json` | `expo.ios.appleTeamId` (not set yet) |
+
+`eas build` signed in to Apple does the first four by itself: it syncs capabilities with the entitlements in the config and registers the App Group and the widget's App ID. Set `EXPO_NO_CAPABILITY_SYNC=1` to stop it and do them by hand.
+
+The app still installs on iOS 15.1; the widget is offered on iOS 17 and later.
+
 ## Project structure
 
 ```

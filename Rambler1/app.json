@@ -21,7 +21,8 @@
           "color": "#A30046",
           "defaultChannel": "seat-alerts"
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "ios": {
       "supportsTablet": true,

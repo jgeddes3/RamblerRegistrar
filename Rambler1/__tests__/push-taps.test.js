@@ -5,7 +5,9 @@ import { Platform } from 'react-native';
 const mockLast = jest.fn();
 const mockClear = jest.fn();
 const mockAdd = jest.fn();
+const mockCategory = jest.fn();
 jest.mock('expo-notifications', () => ({
+  setNotificationCategoryAsync: (...a) => mockCategory(...a),
   getLastNotificationResponse: (...a) => mockLast(...a),
   clearLastNotificationResponse: (...a) => mockClear(...a),
   addNotificationResponseReceivedListener: (...a) => mockAdd(...a),
@@ -14,7 +16,9 @@ jest.mock('expo-device', () => ({ isDevice: true }));
 jest.mock('expo-constants', () => ({ expoConfig: {} }));
 jest.mock('../firestore-data', () => ({ saveUserProfile: jest.fn() }));
 
-import { lastNotificationResponse, forgetLastNotificationResponse, onNotificationResponse } from '../push';
+import {
+  lastNotificationResponse, forgetLastNotificationResponse, onNotificationResponse, setupSeatAlertCategory,
+} from '../push';
 
 const realOS = Platform.OS;
 beforeEach(() => {
@@ -22,6 +26,7 @@ beforeEach(() => {
   mockLast.mockReset();
   mockClear.mockReset();
   mockAdd.mockReset();
+  mockCategory.mockReset().mockResolvedValue({});
   jest.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -62,12 +67,35 @@ test('a listener that cannot be added leaves a harmless stop function', () => {
   expect(() => stop()).not.toThrow();
 });
 
+test("a seat alert's two buttons are registered under the category the backend sends", () => {
+  setupSeatAlertCategory();
+  expect(mockCategory).toHaveBeenCalledTimes(1);
+  const [category, actions] = mockCategory.mock.calls[0];
+  expect(category).toBe('seat-open');
+  expect(actions.map((a) => [a.identifier, a.buttonTitle])).toEqual([
+    ['open-locus', 'Open LOCUS'],
+    ['stop-watching', 'Stop watching'],
+  ]);
+  // Both open the app: SeatAlertGate does the work once it is running.
+  expect(actions.every((a) => a.options.opensAppToForeground === true)).toBe(true);
+});
+
+test('registering the buttons never throws, whether it fails now or later', async () => {
+  mockCategory.mockImplementation(() => { throw new Error('unavailable'); });
+  expect(() => setupSeatAlertCategory()).not.toThrow();
+  mockCategory.mockReset().mockRejectedValue(new Error('later'));
+  expect(() => setupSeatAlertCategory()).not.toThrow();
+  await new Promise((r) => setTimeout(r, 0));
+});
+
 test('web: nothing is called', () => {
   Platform.OS = 'web';
+  setupSeatAlertCategory();
   expect(lastNotificationResponse()).toBeNull();
   forgetLastNotificationResponse();
   expect(() => onNotificationResponse(jest.fn())()).not.toThrow();
   expect(mockLast).not.toHaveBeenCalled();
   expect(mockClear).not.toHaveBeenCalled();
   expect(mockAdd).not.toHaveBeenCalled();
+  expect(mockCategory).not.toHaveBeenCalled();
 });

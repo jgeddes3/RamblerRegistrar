@@ -87,3 +87,45 @@ test('sendExpoPushes: a hanging request is aborted and reported as not accepted'
   assert.deepEqual(r.accepted, [false]);
   assert.deepEqual(r.deadTokens, []);
 });
+
+// --- the seat-opened message ---------------------------------------------------
+// The app reads data.classNumber + data.termCode to open the section, shows
+// the buttons registered for categoryId, and names the section from
+// data.courseCode + data.sectionNumber (Rambler1/seat-alert.js, push.js).
+
+const { seatOpenMessage, SEAT_OPEN_CATEGORY } = require('../watch-poller');
+
+const openEntry = (section) => ({ classNumber: '4821', termCode: '1272', section });
+
+test('seatOpenMessage: names the course, section and meeting time', () => {
+  const msg = seatOpenMessage('ExponentPushToken[a]', openEntry({
+    courseCode: 'COMP 271', sectionNumber: '002',
+    meetingDays: 'MoWeFr', meetingTimeStart: '10:25AM', meetingTimeEnd: '11:15AM',
+  }));
+  assert.deepEqual(msg, {
+    to: 'ExponentPushToken[a]',
+    title: 'Seat opened: COMP 271',
+    body: 'COMP 271 Sec 002 (MoWeFr 10:25AM-11:15AM) is now Open. Grab it in LOCUS!',
+    categoryId: 'seat-open',
+    data: { classNumber: '4821', termCode: '1272', courseCode: 'COMP 271', sectionNumber: '002' },
+  });
+  assert.equal(SEAT_OPEN_CATEGORY, 'seat-open');
+});
+
+test('seatOpenMessage: builds the course code from subject + catalog number when it is missing', () => {
+  const msg = seatOpenMessage('t', openEntry({ subject: 'THTR', catalogNumber: '100', sectionNumber: 1 }));
+  assert.equal(msg.title, 'Seat opened: THTR 100');
+  assert.equal(msg.body, 'THTR 100 Sec 1 (TBA) is now Open. Grab it in LOCUS!');
+  assert.deepEqual(msg.data, { classNumber: '4821', termCode: '1272', courseCode: 'THTR 100', sectionNumber: '1' });
+});
+
+test('seatOpenMessage: a section with no number says "?" and sends an empty one', () => {
+  const msg = seatOpenMessage('t', openEntry({ courseCode: 'COMP 271' }));
+  assert.match(msg.body, /^COMP 271 Sec \? \(TBA\)/);
+  assert.equal(msg.data.sectionNumber, '');
+});
+
+test('seatOpenMessage: the body has no em dash (the app shows it as is)', () => {
+  const msg = seatOpenMessage('t', openEntry({ courseCode: 'COMP 271', sectionNumber: '002' }));
+  assert.ok(!/[—–]/.test(msg.title + msg.body));
+});

@@ -15,6 +15,16 @@
 
 import { useSyncExternalStore } from 'react';
 
+// The buttons under a seat alert. The backend sends categoryId 'seat-open'
+// (backend/watch-poller.js SEAT_OPEN_CATEGORY: keep the two in step) and
+// push.js registers the category with these two actions.
+export const SEAT_OPEN_CATEGORY = 'seat-open';
+export const ACTION_OPEN_LOCUS = 'open-locus';
+export const ACTION_STOP_WATCHING = 'stop-watching';
+
+// Where students register. The app can't do it for them.
+export const LOCUS_URL = 'https://locus.luc.edu';
+
 const clean = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
 
 // Android can hand a killed app its data as a JSON string.
@@ -41,7 +51,10 @@ const sentAtOf = (date) => {
 /**
  * A notification response (a tap on a notification, or on one of its
  * buttons) -> the seat alert it carries, or null when it isn't one.
- * { id, classNumber, termCode, title, body, sentAt (ms | null), action }
+ * { id, classNumber, termCode, courseCode, sectionNumber, title, body,
+ *   sentAt (ms | null), action }
+ * courseCode and sectionNumber are '' on alerts from a backend that doesn't
+ * send them yet.
  */
 export function seatAlertFromResponse(response) {
   const notification = response && response.notification;
@@ -56,11 +69,20 @@ export function seatAlertFromResponse(response) {
     id: clean(request.identifier, 200) || `${termCode}_${classNumber}_${notification.date || ''}`,
     classNumber,
     termCode,
+    courseCode: clean(data.courseCode, 20),
+    sectionNumber: clean(data.sectionNumber, 12),
     title: clean(content.title, 120) || 'A seat opened',
     body: clean(content.body, 300),
     sentAt: sentAtOf(notification.date),
     action: clean(response.actionIdentifier, 120),
   };
+}
+
+// "COMP 271 Sec 002" / "COMP 271" / "that section": what to call the
+// alert's section in a sentence.
+export function seatAlertLabel(alert) {
+  if (!alert || !alert.courseCode) return 'that section';
+  return alert.sectionNumber ? `${alert.courseCode} Sec ${alert.sectionNumber}` : alert.courseCode;
 }
 
 // Built by hand for the same reason as seat-age.js: ICU versions differ on

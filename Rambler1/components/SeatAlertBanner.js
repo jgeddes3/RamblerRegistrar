@@ -2,7 +2,7 @@
 // every tab (seat-alert.js holds it; SeatAlertGate puts it there).
 //
 // It repeats what the alert said, says when it was sent, and offers the
-// section. The section's own numbers come from the once-a-day LOCUS read, so
+// section and LOCUS (where the seat is actually taken). The section's own numbers come from the once-a-day LOCUS read, so
 // right after an alert they can still say Closed: the banner says to confirm
 // in LOCUS rather than pretend the app knows.
 //
@@ -10,10 +10,10 @@
 // the time the button can be pressed nothing else is covering the screen
 // (see seat-alert.js on why that matters on iOS).
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Linking, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getSectionsByClassNumbers } from '../firestore-data';
-import { useSeatAlert, clearSeatAlert, sentLabel } from '../seat-alert';
+import { useSeatAlert, clearSeatAlert, sentLabel, LOCUS_URL } from '../seat-alert';
 import { useRegistrationTerm } from '../term';
 import CourseDetailModal from '../CourseDetailModal';
 import { slopTo } from './ui/hitSlop';
@@ -68,17 +68,28 @@ export default function SeatAlertBanner() {
         <Text style={s.note}>
           {sent ? `${sent}. ` : ''}Seat counts in the app are read once a day, so confirm in LOCUS.
         </Text>
-        {canOpen ? (
+        <View style={s.links}>
+          {canOpen ? (
+            <TouchableOpacity
+              style={s.link}
+              hitSlop={slopTo(120, 28)}
+              onPress={() => setDetail(section)}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${courseCodeOf(section)} section ${section.section_number || ''}`.trim()}
+            >
+              <Text style={s.linkText}>View section</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={s.link}
             hitSlop={slopTo(120, 28)}
-            onPress={() => setDetail(section)}
-            accessibilityRole="button"
-            accessibilityLabel={`View ${courseCodeOf(section)} section ${section.section_number || ''}`.trim()}
+            onPress={() => Linking.openURL(LOCUS_URL).catch(() => {})}
+            accessibilityRole="link"
+            accessibilityLabel="Open LOCUS in your browser"
           >
-            <Text style={s.linkText}>View section</Text>
+            <Text style={s.linkText}>Open LOCUS</Text>
           </TouchableOpacity>
-        ) : null}
+        </View>
       </View>
       <TouchableOpacity
         style={s.close}
@@ -112,7 +123,8 @@ const s = StyleSheet.create({
   title: { fontFamily: FONT_MED, fontSize: 17, color: OK.fg },
   body: { fontFamily: FONT, fontSize: 15, color: OK.fg, marginTop: 2, lineHeight: 20 },
   note: { fontSize: 12, color: OK.fg, marginTop: 4, lineHeight: 16 },
-  link: { alignSelf: 'flex-start', paddingVertical: 6, minHeight: 28, justifyContent: 'center' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
+  link: { paddingVertical: 6, minHeight: 28, justifyContent: 'center' },
   linkText: { fontSize: 15, fontWeight: '600', color: OK.fg, textDecorationLine: 'underline' },
   close: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
 });

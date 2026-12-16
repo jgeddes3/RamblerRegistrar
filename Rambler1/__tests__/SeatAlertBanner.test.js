@@ -1,6 +1,7 @@
 // SeatAlertBanner.test.js — the tapped seat alert, under the top bar.
 // RNTL v14: render() is ASYNC — always `await render(...)`.
 import React from 'react';
+import { Linking } from 'react-native';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 
 const mockGetSections = jest.fn();
@@ -114,4 +115,14 @@ test('Dismiss takes the banner away, and its close button reaches 44 pt', async 
   await fireEvent.press(close);
   expect(getSeatAlert()).toBeNull();
   expect(screen.queryByText('Seat opened: COMP 271')).toBeNull();
+});
+
+test('Open LOCUS is always offered, even when the section cannot be read', async () => {
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  mockGetSections.mockResolvedValue([]);
+  await render(<SeatAlertBanner />);
+  await act(async () => setSeatAlert(ALERT));
+  await fireEvent.press(screen.getByRole('link', { name: 'Open LOCUS in your browser' }));
+  expect(Linking.openURL).toHaveBeenCalledWith('https://locus.luc.edu');
+  Linking.openURL.mockRestore();
 });

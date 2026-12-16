@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { initDatabase } from './Database';
 import { ensureAnonymousSignIn, signOut } from './auth';
-import { setupNotificationHandler, registerAndSaveToken } from './push';
+import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
 import SeatAlertGate from './components/SeatAlertGate';
 import LeaveByGate from './components/LeaveByGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
@@ -59,6 +59,8 @@ SplashScreen.preventAutoHideAsync();
 // Foreground notification display — once, at module init (no-op on web,
 // never throws; see push.js).
 setupNotificationHandler();
+// The buttons under a seat alert (same contract: no-op on web, never throws).
+setupSeatAlertCategory();
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();

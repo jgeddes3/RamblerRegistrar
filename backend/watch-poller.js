@@ -107,6 +107,29 @@ async function resolveFallbackTerm(fdb) {
   return registrationTermFor().code;
 }
 
+// Category the app registers for a seat alert's buttons ("Open LOCUS",
+// "Stop watching" — Rambler1/push.js SEAT_OPEN_CATEGORY). Keep the two in
+// step. A build of the app that doesn't know the category shows the alert
+// without buttons, so either side can ship first.
+const SEAT_OPEN_CATEGORY = 'seat-open';
+
+// The Expo push message for one watcher of a class that just opened.
+// entry = { classNumber, termCode, section } (section = the catalog doc).
+// data: classNumber + termCode are what the app opens the section with;
+// courseCode + sectionNumber let it name the section without a read.
+function seatOpenMessage(token, entry) {
+  const sec = entry.section || {};
+  const courseCode = sec.courseCode || `${sec.subject || ''} ${sec.catalogNumber || ''}`.trim();
+  const sectionNumber = sec.sectionNumber ? String(sec.sectionNumber) : '';
+  return {
+    to: token,
+    title: `Seat opened: ${courseCode}`,
+    body: `${courseCode} Sec ${sectionNumber || '?'} (${meetingSummary(sec)}) is now Open. Grab it in LOCUS!`,
+    categoryId: SEAT_OPEN_CATEGORY,
+    data: { classNumber: entry.classNumber, termCode: entry.termCode, courseCode, sectionNumber },
+  };
+}
+
 // Push tokens are credentials-adjacent (anyone holding one can spam that
 // device via the public exp.host endpoint) and PM2 logs persist to disk —
 // never log a full token.
@@ -393,8 +416,6 @@ async function pollWatches({ termCode } = {}) {
 
     let queuedForKey = 0;
     if (shouldNotify) {
-      const sec = entry.section;
-      const courseCode = sec.courseCode || `${sec.subject} ${sec.catalogNumber || ''}`.trim();
       for (const uid of entry.uids) {
         let token = null;
         try {
@@ -404,12 +425,7 @@ async function pollWatches({ termCode } = {}) {
           console.error(`[watch-poller] user read failed for ${uid}:`, err.message || err);
         }
         if (token && /^ExponentPushToken/.test(token)) {
-          messages.push({
-            to: token,
-            title: `Seat opened: ${courseCode}`,
-            body: `${courseCode} Sec ${sec.sectionNumber || '?'} (${meetingSummary(sec)}) is now Open — grab it in LOCUS!`,
-            data: { classNumber: entry.classNumber, termCode: entry.termCode },
-          });
+          messages.push(seatOpenMessage(token, entry));
           messageKeys.push(key);
           messageUids.push(uid);
           queuedForKey++;
@@ -511,7 +527,10 @@ async function pollWatches({ termCode } = {}) {
   return result;
 }
 
-module.exports = { pollWatches, usableStatus, sendExpoPushes, capWatchesPerUser, MAX_WATCHES_PER_USER };
+module.exports = {
+  pollWatches, usableStatus, sendExpoPushes, capWatchesPerUser, MAX_WATCHES_PER_USER,
+  seatOpenMessage, SEAT_OPEN_CATEGORY,
+};
 
 // --- CLI: node watch-poller.js [--once] [--term=1266] ------------------------
 if (require.main === module) {

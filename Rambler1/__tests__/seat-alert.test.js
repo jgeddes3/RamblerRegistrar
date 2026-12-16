@@ -1,7 +1,7 @@
 // seat-alert.test.js — reading a tapped seat alert, and the one-at-a-time
 // store SeatAlertBanner draws from.
 import {
-  seatAlertFromResponse, sentLabel, claimResponse,
+  seatAlertFromResponse, seatAlertLabel, sentLabel, claimResponse,
   getSeatAlert, setSeatAlert, clearSeatAlert, subscribeSeatAlert, __resetSeatAlertForTests,
 } from '../seat-alert';
 
@@ -31,6 +31,8 @@ describe('seatAlertFromResponse', () => {
       id: 'abc-123',
       classNumber: '4821',
       termCode: '1272',
+      courseCode: '',
+      sectionNumber: '',
       title: 'Seat opened: COMP 271',
       body: 'COMP 271 Sec 002 (MoWeFr 10:25AM) is now Open',
       sentAt: 1797430440000,
@@ -67,6 +69,21 @@ describe('seatAlertFromResponse', () => {
     const none = response();
     delete none.notification.date;
     expect(seatAlertFromResponse(none).sentAt).toBeNull();
+  });
+
+  test('reads the course and section the newer backend sends, and names the section', () => {
+    const data = { classNumber: '4821', termCode: '1272', courseCode: 'COMP 271', sectionNumber: '002' };
+    const alert = seatAlertFromResponse(response({ data }));
+    expect(alert).toMatchObject({ courseCode: 'COMP 271', sectionNumber: '002' });
+    expect(seatAlertLabel(alert)).toBe('COMP 271 Sec 002');
+    expect(seatAlertLabel({ ...alert, sectionNumber: '' })).toBe('COMP 271');
+    // An alert from a backend that doesn't send them yet.
+    expect(seatAlertLabel(seatAlertFromResponse(response()))).toBe('that section');
+  });
+
+  test('a button press carries which button', () => {
+    const pressed = { ...response(), actionIdentifier: 'stop-watching' };
+    expect(seatAlertFromResponse(pressed).action).toBe('stop-watching');
   });
 
   test('a missing title falls back to plain words', () => {

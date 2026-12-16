@@ -1,4 +1,5 @@
-// push.js — Expo push notification registration for seat alerts.
+// push.js — Expo push notifications for seat alerts: registration, and the
+// taps on them.
 //
 // GRACEFUL DEGRADATION IS THE CONTRACT. Every export resolves to null / no-ops
 // instead of throwing, because push is unavailable in several normal setups:
@@ -99,5 +100,44 @@ export async function registerAndSaveToken(uid) {
   } catch (error) {
     console.log('[push] token save skipped:', error.message || String(error));
     return null;
+  }
+}
+
+// ---- taps -------------------------------------------------------------------
+// A "response" is a tap on a notification or on one of its buttons. Same
+// contract as above: nothing here throws, and web gets no-ops.
+
+// The tap that opened the app (or the latest one since), or null.
+export function lastNotificationResponse() {
+  if (Platform.OS === 'web') return null;
+  try {
+    return Notifications.getLastNotificationResponse() || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+// Once a tap is handled, stop the OS offering it again on the next mount.
+export function forgetLastNotificationResponse() {
+  if (Platform.OS === 'web') return;
+  try {
+    Notifications.clearLastNotificationResponse();
+  } catch (error) {
+    // Unavailable here: seat-alert.js also remembers what it handled.
+  }
+}
+
+// Calls listener(response) for every tap while the app runs. Returns the
+// function that stops listening.
+export function onNotificationResponse(listener) {
+  if (Platform.OS === 'web') return () => {};
+  try {
+    const sub = Notifications.addNotificationResponseReceivedListener(listener);
+    return () => {
+      try { sub.remove(); } catch (error) { /* already gone */ }
+    };
+  } catch (error) {
+    console.log('[push] tap listener skipped:', error.message || String(error));
+    return () => {};
   }
 }

@@ -11,6 +11,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { initDatabase } from './Database';
 import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, registerAndSaveToken } from './push';
+import SeatAlertGate from './components/SeatAlertGate';
+import SeatAlertBanner from './components/SeatAlertBanner';
 import { AppProvider, useAppContext } from './AppContext';
 import { saveUserProfile } from './firestore-data';
 import { POLICY_VERSION } from './privacy-policy-content';
@@ -162,6 +164,7 @@ const MainTabs = () => {
         onProfilePress={() => setProfileVisible(true)}
       />
       <PendingSaveBanner />
+      <SeatAlertBanner />
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
@@ -394,6 +397,7 @@ const App = () => {
     <AppProvider>
       <ToastProvider>
       <PushTokenGate />
+      <SeatAlertGate />
       <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={onLayoutRootView}>
         <NavigationContainer
           theme={{

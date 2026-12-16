@@ -1,0 +1,93 @@
+{
+  "v": 1,
+  "generatedAt": "2026-11-02T13:00:00.000Z",
+  "term": {
+    "code": "1266",
+    "label": "Fall 2026",
+    "start": "2026-08-21",
+    "end": "2026-12-20"
+  },
+  "blocks": [
+    {
+      "weekday": 2,
+      "startMin": 625,
+      "endMin": 675,
+      "code": "COMP 271",
+      "title": "Data Structures",
+      "place": "Cuneo Hall-Room 109",
+      "color": "#6B4E8E"
+    },
+    {
+      "weekday": 2,
+      "startMin": 840,
+      "endMin": 915,
+      "code": "PHIL 130",
+      "title": "Philosophy & Persons",
+      "place": "Cuneo Hall",
+      "color": "#6B4E8E"
+    },
+    {
+      "weekday": 3,
+      "startMin": 540,
+      "endMin": 615,
+      "code": "MATH 162",
+      "title": "Calculus II",
+      "place": "Dumbach Hall 227",
+      "color": "#217A46"
+    },
+    {
+      "weekday": 4,
+      "startMin": 625,
+      "endMin": 675,
+      "code": "COMP 271",
+      "title": "Data Structures",
+      "place": "Cuneo Hall-Room 109",
+      "color": "#6B4E8E"
+    },
+    {
+      "weekday": 5,
+      "startMin": 540,
+      "endMin": 615,
+      "code": "MATH 162",
+      "title": "Calculus II",
+      "place": "Dumbach Hall 227",
+      "color": "#217A46"
+    },
+    {
+      "weekday": 6,
+      "startMin": 625,
+      "endMin": 675,
+      "code": "COMP 271",
+      "title": "Data Structures",
+      "place": "Cuneo Hall-Room 109",
+      "color": "#6B4E8E"
+    }
+  ],
+  "leaveBy": {
+    "2": {
+      "min": 615,
+      "travelMin": 5,
+      "mode": "walk"
+    },
+    "3": {
+      "min": 528,
+      "travelMin": 7,
+      "mode": "walk"
+    },
+    "4": {
+      "min": 615,
+      "travelMin": 5,
+      "mode": "walk"
+    },
+    "5": {
+      "min": 528,
+      "travelMin": 7,
+      "mode": "walk"
+    },
+    "6": {
+      "min": 615,
+      "travelMin": 5,
+      "mode": "walk"
+    }
+  }
+}

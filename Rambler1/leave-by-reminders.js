@@ -18,6 +18,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { planLeaveByReminders, LEAVE_BY_ID_PREFIX } from './leave-by';
 import { inSessionTermFor, termDatesFor } from './term';
+import { loadInSessionSchedule } from './in-session-schedule';
 import { formatMinutes } from './schedule-generator';
 
 export const LEAVE_BY_PREF_KEY = '@rambler_leave_by';
@@ -190,10 +191,12 @@ const primaryHome = (home) =>
  * Bring the phone's reminders in line with the account's schedule.
  * uid: the signed-in account, or null. enabled: the choice. home: the primary
  * saved location. api: { fetchSchedule, getSectionsByClassNumbers,
- * fetchBuildings } from firestore-data.
+ * fetchBuildings } from firestore-data; or load: a function resolving what
+ * in-session-schedule.loadInSessionSchedule does, when the caller already
+ * has it (DeviceScheduleGate reads once for the reminders and the widget).
  * Resolves the status it set (see the top of the file). Never throws.
  */
-export function refreshLeaveByReminders({ uid, enabled, home, api, now = new Date() } = {}) {
+export function refreshLeaveByReminders({ uid, enabled, home, api, load, now = new Date() } = {}) {
   if (Platform.OS === 'web') return Promise.resolve({ state: 'off' });
   return inQueue(async () => {
     // The status belongs to whoever the store is showing now.
@@ -221,25 +224,9 @@ export function refreshLeaveByReminders({ uid, enabled, home, api, now = new Dat
       }
 
       // A failed read is not an empty schedule: leave what is set alone.
-      let ids;
-      try {
-        const sched = await api.fetchSchedule(uid, term.code); // throws on read error
-        ids = (sched && sched.section_ids) || [];
-      } catch (e) {
-        return report({ state: 'failed' });
-      }
-      let sections = [];
-      let buildings = [];
-      if (ids.length > 0) {
-        // Both resolve [] when the read fails.
-        [sections, buildings] = await Promise.all([
-          api.getSectionsByClassNumbers(term.code, ids),
-          api.fetchBuildings(),
-        ]);
-        if (!sections || sections.length === 0 || !buildings || buildings.length === 0) {
-          return report({ state: 'failed' });
-        }
-      }
+      const loaded = await (load ? load() : loadInSessionSchedule({ uid, api, now }));
+      if (!loaded || loaded.state !== 'ok') return report({ state: 'failed' });
+      const { sections, buildings } = loaded;
 
       const dates = termDatesFor(term) || {};
       const plan = planLeaveByReminders({

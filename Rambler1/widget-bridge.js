@@ -20,6 +20,7 @@ import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import { buildWidgetSnapshot, sameSnapshot } from './widget-snapshot';
 import { sameRegistrationSnapshot } from './registration-plan';
+import { countdownPlan } from './registration-activity';
 
 export const APP_GROUP = 'group.com.johngeddes.ramblerregistrar';
 export const SNAPSHOT_KEY = 'nextClassSnapshot';
@@ -183,9 +184,47 @@ export function refreshRegistrationSnapshot({ uid, load } = {}) {
   });
 }
 
+// ---- the registration countdown (Lock Screen / Dynamic Island) -----------------
+let _countdownEnded = false; // an "end" already sent, so it isn't sent on every sync
+
+/**
+ * Ask iOS for the registration countdown, or take it down, as
+ * registration-activity.countdownPlan decides for this snapshot (null =
+ * nobody signed in). Resolves what happened:
+ *   'unsupported'  no widget module in this build, or one from before the
+ *                  countdown existed
+ *   'none'         nothing to do yet (too far out, or already open)
+ *   'ended'        anything showing or scheduled was taken down
+ *   otherwise the native side's word: 'scheduled', 'started', 'unchanged',
+ *   'later', 'disabled', 'unsupported' or 'failed'
+ * Never throws.
+ */
+export async function syncRegistrationCountdown(snapshot, now = new Date()) {
+  const mod = native();
+  if (!mod || typeof mod.startRegistrationCountdown !== 'function') return 'unsupported';
+  try {
+    const plan = countdownPlan(snapshot, now);
+    if (plan.action === 'none') return 'none';
+    if (plan.action === 'end') {
+      if (!_countdownEnded) {
+        await mod.endRegistrationCountdown();
+        _countdownEnded = true;
+      }
+      return 'ended';
+    }
+    _countdownEnded = false;
+    const word = await mod.startRegistrationCountdown(JSON.stringify(plan.payload));
+    return typeof word === 'string' ? word : 'failed';
+  } catch (e) {
+    console.log('[widget] registration countdown skipped:', e.message || String(e));
+    return 'failed';
+  }
+}
+
 export function __resetWidgetBridgeForTests() {
   _native = undefined;
   _last = null;
   _lastRegistration = null;
+  _countdownEnded = false;
   queue = Promise.resolve();
 }

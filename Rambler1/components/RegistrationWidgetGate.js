@@ -10,6 +10,9 @@
 //   - and on return to the foreground, at most every few hours: the multi-
 //     year plan and fill history have no change signal of their own.
 //
+// The same sync asks iOS for the countdown on the Lock Screen and in the
+// Dynamic Island (registration-activity.js), since it shows the same thing.
+//
 // With no widget in the build (Android, web) it does nothing at all.
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
@@ -20,7 +23,7 @@ import {
 import { useRegistrationWindow, loadSavedWindow } from '../registration-window-store';
 import { resolveWindow, upcomingRegistrationTerm } from '../registration-window';
 import { loadRegistrationPlan } from '../registration-plan-loader';
-import { refreshRegistrationSnapshot, widgetSupported } from '../widget-bridge';
+import { refreshRegistrationSnapshot, syncRegistrationCountdown, widgetSupported } from '../widget-bridge';
 
 const API = { fetchSchedule, getSectionsByClassNumbers, fetchPlans, fetchCourseDetail };
 
@@ -41,6 +44,7 @@ export default function RegistrationWidgetGate() {
   const sync = useCallback(async () => {
     lastSyncRef.current = Date.now();
     const now = new Date();
+    let snapshot = null; // what this sync read, when it read anything
     const result = await refreshRegistrationSnapshot({
       uid,
       load: async () => {
@@ -49,9 +53,16 @@ export default function RegistrationWidgetGate() {
         const window = resolveWindow({
           termCode, saved: saved && saved.uid === uid ? saved : null, classYear, isHonors, isAthlete, now,
         });
-        return loadRegistrationPlan({ uid, termCode, window, api: API, now });
+        const loaded = await loadRegistrationPlan({ uid, termCode, window, api: API, now });
+        if (loaded && loaded.state === 'ok') snapshot = loaded.snapshot;
+        return loaded;
       },
     });
+    // The countdown on the Lock Screen follows the same snapshot: asked for
+    // in the week before the window, taken down when nobody is signed in.
+    // A failed read changes nothing.
+    if (!uid) await syncRegistrationCountdown(null, now);
+    else if (snapshot) await syncRegistrationCountdown(snapshot, now);
     // A failed sync should not hold off the next foreground retry.
     if (result === 'failed') lastSyncRef.current = 0;
   }, [uid, classYear, isHonors, isAthlete]);

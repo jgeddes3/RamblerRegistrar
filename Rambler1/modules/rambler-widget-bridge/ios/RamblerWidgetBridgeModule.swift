@@ -41,6 +41,28 @@ public class RamblerWidgetBridgeModule: Module {
     AsyncFunction("readSnapshot") { (appGroup: String, key: String) -> String? in
       return Self.sharedDefaults(appGroup)?.string(forKey: key)
     }
+
+    // The registration countdown on the Lock Screen and in the Dynamic
+    // Island. Answers with a word (see RegistrationCountdownActivity), never
+    // throws. On the main queue: the request must come from the app while
+    // it is in front.
+    AsyncFunction("startRegistrationCountdown") { (json: String) -> String in
+      #if canImport(ActivityKit)
+      return RegistrationCountdownActivity.start(json: json)
+      #else
+      return "unsupported"
+      #endif
+    }
+    .runOnQueue(.main)
+
+    AsyncFunction("endRegistrationCountdown") { () -> Bool in
+      #if canImport(ActivityKit)
+      return RegistrationCountdownActivity.end()
+      #else
+      return true
+      #endif
+    }
+    .runOnQueue(.main)
   }
 
   // UserDefaults(suiteName:) hands back an object even when the app is not

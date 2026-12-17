@@ -4,6 +4,9 @@
 // Android Home Screen widget is drawn by a JS task that Android starts on its
 // own, without the app open, and that task has to be registered next to the
 // root component. Everything else is what AppEntry.js did.
+//
+// seat-alert-task.js comes first on purpose: see that file.
+import './seat-alert-task';
 import { registerRootComponent } from 'expo';
 import { Platform } from 'react-native';
 

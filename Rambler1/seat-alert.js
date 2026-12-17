@@ -22,6 +22,12 @@ export const SEAT_OPEN_CATEGORY = 'seat-open';
 export const ACTION_OPEN_LOCUS = 'open-locus';
 export const ACTION_STOP_WATCHING = 'stop-watching';
 
+// On Android "Stop watching" works without opening the app
+// (seat-alert-background.js). The answer is a notice of the app's own, in this
+// category, with one button that puts the watch back.
+export const SEAT_WATCH_NOTICE_CATEGORY = 'seat-watch-stopped';
+export const ACTION_UNDO_STOP = 'undo-stop-watching';
+
 // Where students register. The app can't do it for them.
 export const LOCUS_URL = 'https://locus.luc.edu';
 
@@ -52,9 +58,10 @@ const sentAtOf = (date) => {
  * A notification response (a tap on a notification, or on one of its
  * buttons) -> the seat alert it carries, or null when it isn't one.
  * { id, classNumber, termCode, courseCode, sectionNumber, title, body,
- *   sentAt (ms | null), action }
+ *   sentAt (ms | null), action, kind }
  * courseCode and sectionNumber are '' on alerts from a backend that doesn't
- * send them yet.
+ * send them yet. kind is '' on a seat alert and names the notice on one of the
+ * app's own ("Stopped watching ..."), which is not news of a seat.
  */
 export function seatAlertFromResponse(response) {
   const notification = response && response.notification;
@@ -75,6 +82,7 @@ export function seatAlertFromResponse(response) {
     body: clean(content.body, 300),
     sentAt: sentAtOf(notification.date),
     action: clean(response.actionIdentifier, 120),
+    kind: clean(data.kind, 20),
   };
 }
 
@@ -141,6 +149,12 @@ export function claimResponse(alert) {
   if (_handled.has(key)) return false;
   _handled.add(key);
   return true;
+}
+
+// Hand a claim back when the work failed, so the same button can be tried
+// again.
+export function releaseResponse(alert) {
+  _handled.delete(`${alert.id}|${alert.action}`);
 }
 
 export function useSeatAlert() {

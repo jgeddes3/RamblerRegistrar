@@ -41,6 +41,7 @@
     "expo-splash-screen": "~31.0.12",
     "expo-sqlite": "~16.0.4",
     "expo-status-bar": "~3.0.8",
+    "expo-task-manager": "~14.0.9",
     "expo-text-extractor": "^2.0.0",
     "firebase": "^12.11.0",
     "react": "19.1.0",

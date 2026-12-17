@@ -37,6 +37,20 @@ export function inSessionTermFor(now = new Date()) {
   return null; // June/July: summer break
 }
 
+// Roughly when a term's classes run: { start, end } Dates, or null for a code
+// that isn't a Fall or Spring term. The app has no academic calendar, so
+// these are the same for every year: late August to Dec 20, and the second
+// week of January to May 15. Both err on the long side. Used to stop
+// calendar exports and leave-by reminders running past the term.
+export function termDatesFor(term) {
+  const code = String((term && term.code) || '');
+  if (!/^1\d{2}[26]$/.test(code)) return null;
+  const year = 2000 + parseInt(code.slice(1, 3), 10);
+  return code[3] === '2'
+    ? { start: new Date(year, 0, 10), end: new Date(year, 4, 15) }
+    : { start: new Date(year, 7, 21), end: new Date(year, 11, 20) };
+}
+
 // Which term to use given the terms that actually have sections. Prefers the
 // calendar term; otherwise the newest earlier Fall/Spring term; otherwise the
 // earliest later one. With nothing usable, stays on the preferred term.

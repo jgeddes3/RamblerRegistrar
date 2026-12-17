@@ -1,0 +1,132 @@
+// widget-bridge.js — hands the schedule snapshot to the Home Screen widget.
+//
+// The native half is a small Swift module (modules/rambler-widget-bridge)
+// that writes one string into the App Group the app shares with its widget
+// and asks WidgetKit to redraw. This file is everything JS knows about it.
+//
+// Same contract as push.js: nothing here throws, and where there is no
+// widget (Android, web, Expo Go, or a build made before the module existed)
+// every call is a no-op that says so.
+//
+// The three names below are written down HERE and nowhere else in JS. The
+// Swift module takes them as arguments. The widget's own copies are in
+// targets/widget/WidgetConstants.swift, and app.json lists the group under
+// ios.entitlements; __tests__/widget-constants.test.js fails if they drift.
+
+import { Platform } from 'react-native';
+import { requireOptionalNativeModule } from 'expo';
+import { buildWidgetSnapshot, sameSnapshot } from './widget-snapshot';
+
+export const APP_GROUP = 'group.com.johngeddes.ramblerregistrar';
+export const SNAPSHOT_KEY = 'nextClassSnapshot';
+export const WIDGET_KIND = 'NextClassWidget';
+
+let _native; // undefined = not looked up yet, null = not in this build
+function native() {
+  if (_native === undefined) {
+    try {
+      _native = Platform.OS === 'ios' ? requireOptionalNativeModule('RamblerWidgetBridge') || null : null;
+    } catch (e) {
+      _native = null;
+    }
+  }
+  return _native;
+}
+
+// Whether this build can hand anything to a widget at all.
+export const widgetSupported = () => !!native();
+
+// Store the snapshot and redraw the widget. Resolves true when stored; false
+// when there is no widget here or the shared storage is missing (a build
+// without the App Group entitlement).
+export async function writeWidgetSnapshot(snapshot) {
+  const mod = native();
+  if (!mod || !snapshot) return false;
+  try {
+    return (await mod.writeSnapshot(JSON.stringify(snapshot), APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND)) === true;
+  } catch (e) {
+    console.log('[widget] snapshot not written:', e.message || String(e));
+    return false;
+  }
+}
+
+// Remove the snapshot and redraw: nobody is signed in.
+export async function clearWidgetSnapshot() {
+  const mod = native();
+  if (!mod) return false;
+  try {
+    return (await mod.clearSnapshot(APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND)) === true;
+  } catch (e) {
+    console.log('[widget] snapshot not cleared:', e.message || String(e));
+    return false;
+  }
+}
+
+// What the widget would read now, parsed, or null. For checking the hand-off.
+export async function readWidgetSnapshot() {
+  const mod = native();
+  if (!mod) return null;
+  try {
+    const raw = await mod.readSnapshot(APP_GROUP, SNAPSHOT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---- keeping it in step ------------------------------------------------------
+// What was last handed over, so an unchanged schedule doesn't redraw the
+// widget every time the app comes forward.
+let _last = null; // { uid, snapshot } | { uid: null } after a clear
+
+// One at a time, in the order asked (the leave-by-reminders.js reason: a
+// sign-out's clear must land after a write already under way).
+let queue = Promise.resolve();
+const inQueue = (fn) => {
+  const run = queue.then(fn, fn);
+  queue = run.then(() => {}, () => {});
+  return run;
+};
+
+/**
+ * Bring the widget's snapshot in line with the account.
+ * uid: the signed-in account, or null. home: the primary saved location.
+ * load: resolves what in-session-schedule.loadInSessionSchedule does.
+ * Resolves what happened:
+ *   'unsupported'  no widget in this build: nothing was read or written
+ *   'cleared'      nobody signed in: the snapshot is gone
+ *   'written'      a new snapshot is stored and the widget told
+ *   'unchanged'    the stored one is still right
+ *   'failed'       the schedule couldn't be read, or the storage isn't
+ *                  there: what the widget has is left alone
+ * Never throws.
+ */
+export function refreshWidgetSnapshot({ uid, home, load, now = new Date() } = {}) {
+  if (!widgetSupported()) return Promise.resolve('unsupported');
+  return inQueue(async () => {
+    try {
+      if (!uid) {
+        if (_last && _last.uid === null) return 'cleared';
+        if (!(await clearWidgetSnapshot())) return 'failed';
+        _last = { uid: null };
+        return 'cleared';
+      }
+      const loaded = await load();
+      const snapshot = buildWidgetSnapshot({ loaded, home, now });
+      if (!snapshot) return 'failed';
+      if (_last && _last.uid === uid && sameSnapshot(_last.snapshot, snapshot)) return 'unchanged';
+      if (!(await writeWidgetSnapshot(snapshot))) return 'failed';
+      _last = { uid, snapshot };
+      return 'written';
+    } catch (e) {
+      console.log('[widget] sync skipped:', e.message || String(e));
+      return 'failed';
+    }
+  });
+}
+
+export function __resetWidgetBridgeForTests() {
+  _native = undefined;
+  _last = null;
+  queue = Promise.resolve();
+}

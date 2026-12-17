@@ -405,3 +405,142 @@ describe('coverageSummaryLine', () => {
     expect(coverageSummaryLine()).toBe('');
   });
 });
+
+// ---------------------------------------------------------------------------
+// windowFillRisk: a course's fill history against one student's window
+// ---------------------------------------------------------------------------
+describe('windowFillRisk', () => {
+  const { windowFillRisk, summarizeWindowRisk, windowRiskLine, fillStatsFromRow } =
+    require('../planning-insights');
+  const { resolveWindow } = require('../registration-window');
+
+  const at = (y, m, d, hh = 0, mm = 0) => new Date(y, m - 1, d, hh, mm);
+  // Fill history is from Fall 2026 registration (week of Mon Apr 13, 2026).
+  const stats = (over = {}) => ({
+    termCode: '1266', class: 'day1-2', dateAt90: '2026-04-14', finalPct: 98, capChanged: false, ...over,
+  });
+  // The student is getting ready for Fall 2027 (week assumed Mon Apr 12, 2027).
+  const windowAt = (day, hour, extra = {}) => resolveWindow({
+    termCode: '1276',
+    saved: { termCode: '1276', opensAt: at(2027, 4, 12 + day, hour).toISOString() },
+    now: at(2027, 3, 1),
+    ...extra,
+  });
+
+  it('likely full: 90% full before the matching slot opened', () => {
+    // 90% by Tuesday 10 a.m.; the student's slot is Wednesday 1 p.m.
+    const r = windowFillRisk(stats(), windowAt(2, 13));
+    expect(r.level).toBe('full');
+    expect(r.label).toBe('Likely full');
+    expect(r.text).toBe(
+      'In Fall 2026 registration this was 90% full by the morning of Tue, Apr 14, before your slot would have opened.'
+    );
+  });
+
+  it('likely full when the snapshot that showed 90% was taken before a same-day slot', () => {
+    // 90% by Tuesday 10 a.m.; slot Tuesday 4 p.m.
+    expect(windowFillRisk(stats(), windowAt(1, 16)).level).toBe('full');
+    // Slot at exactly the snapshot hour counts as already full.
+    expect(windowFillRisk(stats(), windowAt(1, 10)).level).toBe('full');
+  });
+
+  it('tight: reached 90% within a day of the slot opening', () => {
+    // Slot Monday 4 p.m.; 90% by Tuesday 10 a.m. (18 hours later).
+    const r = windowFillRisk(stats(), windowAt(0, 16));
+    expect(r.level).toBe('tight');
+    expect(r.label).toBe('Tight');
+    expect(r.text).toBe(
+      'In Fall 2026 registration this reached 90% full by the morning of Tue, Apr 14, within a day of when your slot would have opened.'
+    );
+    // Honors slot Tuesday 9 a.m.: the 10 a.m. snapshot an hour later.
+    expect(windowFillRisk(stats(), windowAt(1, 9)).level).toBe('tight');
+  });
+
+  it('likely open: still under 90% more than a day after the slot', () => {
+    // Slot Monday noon; 90% by Thursday 10 a.m.
+    const r = windowFillRisk(stats({ class: 'first-week', dateAt90: '2026-04-16' }), windowAt(0, 12));
+    expect(r.level).toBe('open');
+    expect(r.label).toBe('Likely open');
+    expect(r.text).toBe(
+      'In Fall 2026 registration this stayed under 90% full until Thu, Apr 16, after your slot would have opened.'
+    );
+  });
+
+  it('likely open when the course never reached 90%', () => {
+    const r = windowFillRisk(stats({ class: 'steady', dateAt90: null, finalPct: 72.4 }), windowAt(2, 13));
+    expect(r.level).toBe('open');
+    expect(r.text).toBe('In Fall 2026 registration this never reached 90% full. It ended 72% full.');
+  });
+
+  it('a course that was full before registration week is likely full for everyone', () => {
+    const r = windowFillRisk(stats({ dateAt90: '2026-04-10' }), windowAt(0, 12));
+    expect(r.level).toBe('full');
+  });
+
+  it('a priority slot before the week is ahead of the first-day rush', () => {
+    // Athlete-style slot the Friday before; course 90% by Tuesday morning.
+    const r = windowFillRisk(stats(), windowAt(-3, 9));
+    expect(r.level).toBe('open');
+  });
+
+  it('says nothing about "open" classes: often reserved seats that fill at orientation', () => {
+    expect(windowFillRisk(stats({ class: 'open', dateAt90: null, finalPct: 40 }), windowAt(2, 13))).toBeNull();
+  });
+
+  it('says nothing without fill history, a window, or a known week for the history term', () => {
+    expect(windowFillRisk(null, windowAt(2, 13))).toBeNull();
+    expect(windowFillRisk(stats(), null)).toBeNull();
+    expect(windowFillRisk(stats({ class: null }), windowAt(2, 13))).toBeNull();
+    expect(windowFillRisk(stats({ termCode: 'x' }), windowAt(2, 13))).toBeNull();
+    expect(windowFillRisk(stats({ termCode: null }), windowAt(2, 13))).toBeNull();
+  });
+
+  it('says nothing once the student’s window has opened: live seats take over', () => {
+    const opened = windowAt(2, 13, { now: at(2027, 4, 14, 13, 1) });
+    expect(windowFillRisk(stats(), opened)).toBeNull();
+  });
+
+  it('says nothing for a schedule in a different term than the window', () => {
+    expect(windowFillRisk(stats(), windowAt(2, 13), { forTerm: '1272' })).toBeNull();
+    expect(windowFillRisk(stats(), windowAt(2, 13), { forTerm: '1276' }).level).toBe('full');
+  });
+
+  it('marks the claim as approximate when seat counts moved that term', () => {
+    const r = windowFillRisk(stats({ capChanged: true }), windowAt(2, 13));
+    expect(r.text).toMatch(/Seat counts changed that term, so treat this as approximate\.$/);
+  });
+
+  it('reads the snake_case rows the data layer returns', () => {
+    expect(fillStatsFromRow({
+      term_code: '1266', class: 'day1-2', days_to_90: 1, date_at_90: '2026-04-14', final_pct: 98, cap_changed: true,
+    })).toEqual({
+      termCode: '1266', class: 'day1-2', daysTo90: 1, dateAt90: '2026-04-14', finalPct: 98, capChanged: true,
+    });
+    expect(fillStatsFromRow(null)).toBeNull();
+    expect(fillStatsFromRow(undefined)).toBeNull();
+  });
+
+  describe('summary', () => {
+    const full = { level: 'full' };
+    const tight = { level: 'tight' };
+    const open = { level: 'open' };
+
+    it('counts classes that may be full by the window', () => {
+      expect(summarizeWindowRisk([full, tight, open, null, null])).toEqual({
+        total: 5, atRisk: 2, full: 1, tight: 1,
+      });
+    });
+
+    it('writes the line the Schedule tab shows', () => {
+      expect(windowRiskLine({ total: 5, atRisk: 2 })).toBe('2 of 5 classes may be full by your window');
+      expect(windowRiskLine({ total: 1, atRisk: 1 })).toBe('Your class may be full by your window');
+      expect(windowRiskLine({ total: 4, atRisk: 4 })).toBe('All 4 classes may be full by your window');
+    });
+
+    it('writes nothing when no class is at risk', () => {
+      expect(windowRiskLine({ total: 5, atRisk: 0 })).toBe('');
+      expect(windowRiskLine({ total: 0, atRisk: 0 })).toBe('');
+      expect(windowRiskLine()).toBe('');
+    });
+  });
+});

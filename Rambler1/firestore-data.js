@@ -413,6 +413,41 @@ export const getCourseSections = async (termCode, courseCode) => {
   }
 };
 
+// Sections this term for several courses at once, grouped by course code:
+// { 'COMP 271': [rows], ... } with an entry (possibly empty) for every code
+// asked for. Used to check a list of backup courses in one or two reads
+// instead of one query per course ('in' takes at most 30 values, so the codes
+// go in chunks). null = a read failed.
+export const getSectionsForCourses = async (termCode, courseCodes) => {
+  try {
+    const codes = [...new Set(
+      (Array.isArray(courseCodes) ? courseCodes : [])
+        .map((c) => String(c || '').trim().replace(/\s+/g, ' ').toUpperCase())
+        .filter((c) => c.split(' ').length === 2)
+    )];
+    const out = Object.fromEntries(codes.map((c) => [c, []]));
+    if (!termCode || codes.length === 0) return out;
+    const chunks = [];
+    for (let i = 0; i < codes.length; i += 30) chunks.push(codes.slice(i, i + 30));
+    const snaps = await Promise.all(
+      chunks.map((chunk) => getDocs(query(sectionsCol(termCode), where('courseCode', 'in', chunk))))
+    );
+    for (const snap of snaps) {
+      for (const d of snap.docs) {
+        const row = mapSection(d.id, d.data());
+        if (isRemovedSection(row)) continue;
+        const code = `${row.subject} ${row.catalog_number}`.toUpperCase();
+        if (out[code]) out[code].push(row);
+      }
+    }
+    for (const rows of Object.values(out)) rows.sort(bySectionNumber);
+    return out;
+  } catch (error) {
+    logError('getSectionsForCourses', error);
+    return null;
+  }
+};
+
 // Get all sections for a department in a term
 export const getDepartmentSections = async (termCode, subject) => {
   try {
@@ -800,8 +835,24 @@ let scheduleChain = Promise.resolve();
 const inScheduleQueue = (fn) => {
   const run = scheduleChain.then(fn, fn);
   scheduleChain = run.then(() => {}, () => {});
+  run.then(scheduleChanged, () => {});
   return run;
 };
+
+// Told after every schedule write settles (whichever term, and whether or not
+// it changed anything), so what is derived from a schedule can be rebuilt:
+// the leave-by reminders set on the phone and the widget's snapshot
+// (components/DeviceScheduleGate.js).
+const scheduleListeners = new Set();
+export const subscribeScheduleChanges = (listener) => {
+  scheduleListeners.add(listener);
+  return () => scheduleListeners.delete(listener);
+};
+function scheduleChanged() {
+  scheduleListeners.forEach((listener) => {
+    try { listener(); } catch (e) { /* a listener must not break a save */ }
+  });
+}
 
 export const saveSchedule = (uid, termCode, sectionIds, name) =>
   inScheduleQueue(() => writeSchedule(uid, termCode, sectionIds, name));
@@ -838,6 +889,7 @@ export const deleteSchedule = async (uid, termCode) => {
     const userId = resolveUid(uid);
     if (!userId || !termCode) return null;
     await deleteDoc(doc(db, 'users', userId, 'schedules', String(termCode)));
+    scheduleChanged();
     return { success: true };
   } catch (error) {
     logError('deleteSchedule', error);

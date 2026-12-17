@@ -28,6 +28,7 @@ import { slopTo } from './components/ui/hitSlop';
 import { nearestStation, getTrainArrivals, groupArrivalsBothWays } from './cta';
 import { walkMinutesFromMeters } from './commute-utils';
 import { computeGraduationOutlook } from './graduation-outlook';
+import RegistrationCard from './components/RegistrationCard';
 import { inSessionTermFor } from './term';
 
 // Term currently IN SESSION — deliberately different from the registration
@@ -684,6 +685,10 @@ const Home = () => {
           </>
         ) : null}
 
+        {/* ----------------------------- Registration window ----------------- */}
+        {/* The weeks before registration only; nothing the rest of the year. */}
+        <RegistrationCard eyebrowStyle={s.eyebrow} cardStyle={s.card} />
+
         {/* ----------------------------- Graduation Outlook ------------------ */}
         {outlook ? (
           <>
@@ -806,6 +811,7 @@ const Home = () => {
         onClose={() => setMapVisible(false)}
         title="Today's Map"
         fixedDay={JS_DOW_TO_DAY[now.getDay()]}
+        markNext
         sections={todaySections}
         events={eventRows}
         buildings={buildings}

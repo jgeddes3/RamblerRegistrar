@@ -1,4 +1,5 @@
-// push.js — Expo push notification registration for seat alerts.
+// push.js — Expo push notifications for seat alerts: registration, and the
+// taps on them.
 //
 // GRACEFUL DEGRADATION IS THE CONTRACT. Every export resolves to null / no-ops
 // instead of throwing, because push is unavailable in several normal setups:
@@ -17,6 +18,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { saveUserProfile } from './firestore-data';
 import { MAROON } from './theme';
+import { SEAT_OPEN_CATEGORY, ACTION_OPEN_LOCUS, ACTION_STOP_WATCHING } from './seat-alert';
 
 // Show notifications as banners even while the app is foregrounded (the OS
 // default is to silently swallow them). Call ONCE at app startup.
@@ -37,6 +39,31 @@ export function setupNotificationHandler() {
   } catch (error) {
     // Never let notification plumbing break app startup.
     console.log('[push] notification handler setup skipped:', error.message || String(error));
+  }
+}
+
+// The two buttons under a seat alert (long-press or pull down on it). The
+// backend tags its alerts with this category; an alert without the tag, or a
+// phone where this didn't register, just shows no buttons. Both open the app:
+// SeatAlertGate does the work, signed in and with a connection it can check.
+// Call ONCE at app startup.
+export function setupSeatAlertCategory() {
+  if (Platform.OS === 'web') return;
+  try {
+    Promise.resolve(
+      Notifications.setNotificationCategoryAsync(SEAT_OPEN_CATEGORY, [
+        { identifier: ACTION_OPEN_LOCUS, buttonTitle: 'Open LOCUS', options: { opensAppToForeground: true } },
+        {
+          identifier: ACTION_STOP_WATCHING,
+          buttonTitle: 'Stop watching',
+          options: { opensAppToForeground: true, isDestructive: true },
+        },
+      ])
+    ).catch((error) => {
+      console.log('[push] seat alert buttons skipped:', error.message || String(error));
+    });
+  } catch (error) {
+    console.log('[push] seat alert buttons skipped:', error.message || String(error));
   }
 }
 
@@ -99,5 +126,44 @@ export async function registerAndSaveToken(uid) {
   } catch (error) {
     console.log('[push] token save skipped:', error.message || String(error));
     return null;
+  }
+}
+
+// ---- taps -------------------------------------------------------------------
+// A "response" is a tap on a notification or on one of its buttons. Same
+// contract as above: nothing here throws, and web gets no-ops.
+
+// The tap that opened the app (or the latest one since), or null.
+export function lastNotificationResponse() {
+  if (Platform.OS === 'web') return null;
+  try {
+    return Notifications.getLastNotificationResponse() || null;
+  } catch (error) {
+    return null;
+  }
+}
+
+// Once a tap is handled, stop the OS offering it again on the next mount.
+export function forgetLastNotificationResponse() {
+  if (Platform.OS === 'web') return;
+  try {
+    Notifications.clearLastNotificationResponse();
+  } catch (error) {
+    // Unavailable here: seat-alert.js also remembers what it handled.
+  }
+}
+
+// Calls listener(response) for every tap while the app runs. Returns the
+// function that stops listening.
+export function onNotificationResponse(listener) {
+  if (Platform.OS === 'web') return () => {};
+  try {
+    const sub = Notifications.addNotificationResponseReceivedListener(listener);
+    return () => {
+      try { sub.remove(); } catch (error) { /* already gone */ }
+    };
+  } catch (error) {
+    console.log('[push] tap listener skipped:', error.message || String(error));
+    return () => {};
   }
 }

@@ -6,6 +6,10 @@
 // intercampus shuttle needs about 60 minutes door-to-door).
 //
 // Pure math: commute-utils.js (tested). Map: DayMap (native) / fallback (web).
+//
+// Each class row has a Directions link (walking directions in the phone's
+// maps app). With markNext, the class in progress or next up is tagged, so
+// someone arriving from the widget sees which one they are heading for.
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -20,8 +24,12 @@ import {
 } from '../commute-utils';
 import { transitEstimate, getTrainArrivals } from '../cta';
 import { formatMinutes } from '../schedule-generator';
+import { classToPointAt } from '../next-class';
+import { walkingDirectionsUrl } from '../directions';
+import { dayTokenFor } from '../widget-link';
+import { slopTo } from './ui/hitSlop';
 import DayMap from './DayMap';
-import { FONT, MAROON, STONE, NEUTRAL, FONT_SEMI, FONT_MED, DANGER, OK, WARN, MAROON_WASH } from '../theme';
+import { FONT, MAROON, STONE, NEUTRAL, FONT_SEMI, FONT_MED, DANGER, OK, WARN, MAROON_WASH, SURFACE } from '../theme';
 import Tappable from './ui/Tappable';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
@@ -53,6 +61,13 @@ const ScheduleMapModal = ({
   // under the classes; pinned when the location matches a building. They
   // stay out of the leave-by and walk-feasibility math.
   events,
+  // asScreen: the same content as a plain page, with no Modal and no header
+  // of its own (DayMapScreen, where the widget's tap lands; see WhatIfModal
+  // for why a link must not present a Modal by itself).
+  asScreen = false,
+  // markNext: tag the class in progress / next up. `now` is passed in so the
+  // caller decides when "now" is (and tests can).
+  markNext = false, now,
 }) => {
   const [pickedDay, setDay] = useState('Mo');
   const day = fixedDay || pickedDay;
@@ -63,6 +78,15 @@ const ScheduleMapModal = ({
     [blocks, day]
   );
   const transitions = useMemo(() => dayTransitions(dayBlocks, buildings), [dayBlocks, buildings]);
+
+  const pointed = useMemo(() => {
+    if (!markNext) return null;
+    const at = now || new Date();
+    return classToPointAt(dayBlocks, {
+      isToday: dayTokenFor(at) === day,
+      nowMin: at.getHours() * 60 + at.getMinutes(),
+    });
+  }, [markNext, now, dayBlocks, day]);
   const commute = useMemo(() => homeCommute(home, dayBlocks, buildings), [home, dayBlocks, buildings]);
 
   // Home beyond walking range -> Red Line estimate to the first class.
@@ -119,15 +143,16 @@ const ScheduleMapModal = ({
     description: `${eventTimeText(ev)} · ${building.name}`,
   })), [eventEntries]);
 
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View accessibilityViewIsModal style={s.container}>
-        <View style={s.header}>
-          <Text accessibilityRole="header" style={s.title}>{title}</Text>
-          <TouchableOpacity onPress={onClose} style={s.closeBtn} accessibilityLabel="Close day map">
-            <Text style={s.closeText}>Done</Text>
-          </TouchableOpacity>
-        </View>
+  const content = (
+      <View accessibilityViewIsModal={!asScreen} style={asScreen ? s.screen : s.container}>
+        {asScreen ? null : (
+          <View style={s.header}>
+            <Text accessibilityRole="header" style={s.title}>{title}</Text>
+            <TouchableOpacity onPress={onClose} style={s.closeBtn} accessibilityLabel="Close day map">
+              <Text style={s.closeText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Day selector */}
         {fixedDay ? null : (
@@ -220,6 +245,9 @@ const ScheduleMapModal = ({
               {dayBlocks.map((b, i) => {
                 const t = i > 0 ? transitions[i - 1] : null;
                 const st = t ? STATUS_STYLE[t.status] : null;
+                const isPointed = !!pointed && pointed.block.key === b.key;
+                const building = matchBuilding(buildings, b.section?.building);
+                const directions = walkingDirectionsUrl(building, Platform.OS);
                 return (
                   <View key={`${b.key}`}>
                     {t ? (
@@ -237,15 +265,34 @@ const ScheduleMapModal = ({
                         </Text>
                       </View>
                     ) : null}
-                    <View style={s.classRow}>
+                    <View style={[s.classRow, isPointed && s.classRowNext]}>
                       <View style={s.orderBubble}><Text style={s.orderBubbleText}>{i + 1}</Text></View>
                       <View style={{ flex: 1 }}>
-                        <Text style={s.classCode}>{b.label}</Text>
+                        <View style={s.classCodeRow}>
+                          <Text style={s.classCode}>{b.label}</Text>
+                          {isPointed ? (
+                            <View style={s.nextTag}>
+                              <Text style={s.nextTagText}>{pointed.state === 'now' ? 'Now' : 'Next'}</Text>
+                            </View>
+                          ) : null}
+                        </View>
                         <Text style={s.classMeta}>
                           {formatMinutes(b.startMin)} – {formatMinutes(b.endMin)}
                           {b.section?.building ? ` · ${b.section.building}` : ''}
                         </Text>
                       </View>
+                      {directions ? (
+                        <TouchableOpacity
+                          style={s.directionsBtn}
+                          hitSlop={slopTo(90, 30)}
+                          onPress={() => Linking.openURL(directions).catch(() => {})}
+                          accessibilityRole="link"
+                          accessibilityLabel={`Walking directions to ${building.name} for ${b.label}`}
+                        >
+                          <Ionicons name="walk-outline" size={15} color={MAROON} />
+                          <Text style={s.directionsText}>Directions</Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   </View>
                 );
@@ -323,12 +370,20 @@ const ScheduleMapModal = ({
           )}
         </ScrollView>
       </View>
+  );
+
+  if (asScreen) return visible ? content : null;
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      {content}
     </Modal>
   );
 };
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFF', paddingTop: STATUSBAR_HEIGHT },
+  // As a page: the navigator's header already clears the status bar.
+  screen: { flex: 1, backgroundColor: SURFACE },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingBottom: 4,
@@ -370,6 +425,13 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   orderBubbleText: { fontFamily: FONT_SEMI, fontSize: 14, color: '#FFF' },
+  // The class in progress / next up (markNext): a maroon edge and wash.
+  classRowNext: { borderColor: MAROON, backgroundColor: MAROON_WASH },
+  classCodeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nextTag: { backgroundColor: MAROON, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
+  nextTagText: { fontSize: 11, fontWeight: '700', color: SURFACE, letterSpacing: 0.5 },
+  directionsBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, paddingLeft: 6 },
+  directionsText: { fontSize: 13, fontWeight: '600', color: MAROON },
   classCode: { fontFamily: FONT_SEMI, fontSize: 17, color: '#333' },
   classMeta: { fontSize: 13, color: STONE },
 

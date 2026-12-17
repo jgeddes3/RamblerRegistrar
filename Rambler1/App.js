@@ -10,7 +10,12 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { initDatabase } from './Database';
 import { ensureAnonymousSignIn, signOut } from './auth';
-import { setupNotificationHandler, registerAndSaveToken } from './push';
+import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
+import SeatAlertGate from './components/SeatAlertGate';
+import DeviceScheduleGate from './components/DeviceScheduleGate';
+import SeatAlertBanner from './components/SeatAlertBanner';
+import WidgetLinkGate from './components/WidgetLinkGate';
+import DayMapScreen from './screens/DayMapScreen';
 import { AppProvider, useAppContext } from './AppContext';
 import { saveUserProfile } from './firestore-data';
 import { POLICY_VERSION } from './privacy-policy-content';
@@ -56,6 +61,8 @@ SplashScreen.preventAutoHideAsync();
 // Foreground notification display — once, at module init (no-op on web,
 // never throws; see push.js).
 setupNotificationHandler();
+// The buttons under a seat alert (same contract: no-op on web, never throws).
+setupSeatAlertCategory();
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -130,6 +137,8 @@ const MoreStack = () => (
     <Stack.Screen name="FastestFilling" component={FastestFillingScreen} options={{ title: 'Fills Fast' }} />
     <Stack.Screen name="BookARide" component={BookARideScreen} options={{ title: 'Book a Ride' }} />
     <Stack.Screen name="Map" component={MapScreen} options={{ title: 'Campus Map' }} />
+    {/* Where a tap on the Home Screen widget lands (WidgetLinkGate). */}
+    <Stack.Screen name="DayMap" component={DayMapScreen} options={{ title: "Today's Map" }} />
     <Stack.Screen name="Library" component={LibraryScreen} options={{ title: 'Library Hours' }} />
     <Stack.Screen name="Events" component={EventsScreen} options={{ title: 'Campus Events' }} />
     <Stack.Screen name="Phoenix" component={PhoenixScreen} options={{ title: 'Loyola Phoenix' }} />
@@ -162,6 +171,8 @@ const MainTabs = () => {
         onProfilePress={() => setProfileVisible(true)}
       />
       <PendingSaveBanner />
+      <SeatAlertBanner />
+      <WidgetLinkGate />
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
@@ -394,6 +405,8 @@ const App = () => {
     <AppProvider>
       <ToastProvider>
       <PushTokenGate />
+      <SeatAlertGate />
+      <DeviceScheduleGate />
       <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={onLayoutRootView}>
         <NavigationContainer
           theme={{

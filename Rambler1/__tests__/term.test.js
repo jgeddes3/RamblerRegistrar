@@ -123,3 +123,18 @@ describe('scheduleTermOptions', () => {
     expect(scheduleTermOptions(FALL_27, new Date(2027, 5, 20))).toEqual([FALL_27]);
   });
 });
+
+describe('termDatesFor', () => {
+  const { termDatesFor } = require('../term');
+  test('rough first and last day of classes, from the term code', () => {
+    expect(termDatesFor({ code: '1266', label: 'Fall 2026' }))
+      .toEqual({ start: new Date(2026, 7, 21), end: new Date(2026, 11, 20) });
+    expect(termDatesFor({ code: '1272', label: 'Spring 2027' }))
+      .toEqual({ start: new Date(2027, 0, 10), end: new Date(2027, 4, 15) });
+  });
+  test('a code that is not a Fall or Spring term has no dates', () => {
+    expect(termDatesFor({ code: '1264' })).toBeNull();
+    expect(termDatesFor({ code: 'abc' })).toBeNull();
+    expect(termDatesFor(null)).toBeNull();
+  });
+});

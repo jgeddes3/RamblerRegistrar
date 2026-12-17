@@ -29,9 +29,11 @@ const mockLoadPlan = jest.fn();
 jest.mock('../registration-plan-loader', () => ({ loadRegistrationPlan: (...a) => mockLoadPlan(...a) }));
 
 const mockRefresh = jest.fn();
+const mockCountdown = jest.fn();
 let mockSupported = true;
 jest.mock('../widget-bridge', () => ({
   refreshRegistrationSnapshot: (...a) => mockRefresh(...a),
+  syncRegistrationCountdown: (...a) => mockCountdown(...a),
   widgetSupported: () => mockSupported,
 }));
 
@@ -52,6 +54,7 @@ beforeEach(() => {
   mockScheduleListener = null;
   appStateListener = null;
   mockRefresh.mockReset().mockResolvedValue('written');
+  mockCountdown.mockReset().mockResolvedValue('none');
   mockLoadPlan.mockReset().mockResolvedValue({ state: 'ok', snapshot: {} });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_t, l) => { appStateListener = l; return { remove: jest.fn() }; });
 });
@@ -171,4 +174,32 @@ test('no widget in the build (Android, web): nothing happens at all', async () =
   expect(mockRefresh).not.toHaveBeenCalled();
   expect(mockScheduleListener).toBeNull();
   expect(appStateListener).toBeNull();
+});
+
+// ---- the countdown on the Lock Screen ------------------------------------------
+test('the countdown is asked for with the snapshot this sync read', async () => {
+  const SNAP = { v: 1, opensAt: '2027-04-14T15:00:00.000Z', classes: [] };
+  mockLoadPlan.mockResolvedValue({ state: 'ok', snapshot: SNAP });
+  // The real refresh calls load; stand in for that.
+  mockRefresh.mockImplementation(async ({ load }) => { await load(); return 'written'; });
+  await render(<RegistrationWidgetGate />);
+  await waitFor(() => expect(mockCountdown).toHaveBeenCalledTimes(1));
+  expect(mockCountdown.mock.calls[0][0]).toBe(SNAP);
+  expect(mockCountdown.mock.calls[0][1]).toBeInstanceOf(Date);
+});
+
+test('a failed read leaves the countdown alone', async () => {
+  mockLoadPlan.mockResolvedValue({ state: 'failed' });
+  mockRefresh.mockImplementation(async ({ load }) => { await load(); return 'failed'; });
+  await render(<RegistrationWidgetGate />);
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 20));
+  expect(mockCountdown).not.toHaveBeenCalled();
+});
+
+test('signing out takes the countdown down', async () => {
+  mockCtx.user = null;
+  await render(<RegistrationWidgetGate />);
+  await waitFor(() => expect(mockCountdown).toHaveBeenCalledTimes(1));
+  expect(mockCountdown.mock.calls[0][0]).toBeNull();
 });

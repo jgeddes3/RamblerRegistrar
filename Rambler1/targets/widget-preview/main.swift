@@ -151,7 +151,35 @@ let registrationStates: [(String, RegistrationWidgetDisplay)] = [
   .environment(\.colorScheme, scheme)
 }
 
+// ---- the registration countdown's Lock Screen banner (the Live Activity) -------
+@MainActor func bannerSheet() -> some View {
+  let rows = [
+    RegistrationRow(classNumber: "4821", label: "COMP 271 · 002", risk: nil),
+    RegistrationRow(classNumber: "4822", label: "COMP 271 · 02L", risk: nil),
+    RegistrationRow(classNumber: "2718", label: "MATH 162 · 001", risk: nil),
+    RegistrationRow(classNumber: "3301", label: "PHIL 130 · 004", risk: nil),
+  ]
+  let soon = Date().addingTimeInterval(1 * 3600 + 42 * 60)
+  func banner(open: Bool, estimate: Bool, rows: [RegistrationRow]) -> some View {
+    RegistrationBanner(
+      termLabel: "Fall 2027", opensAt: soon, isEstimate: estimate, rows: rows, isOpen: open,
+      palette: .light, opensAtText: "10:00 AM")
+      .frame(width: 370)
+      .background(Palette.light.background)
+      .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+  }
+  return VStack(alignment: .leading, spacing: 18) {
+    banner(open: false, estimate: false, rows: rows)
+    banner(open: false, estimate: true, rows: Array(rows.prefix(2)))
+    banner(open: true, estimate: false, rows: rows)
+    banner(open: false, estimate: false, rows: [])
+  }
+  .padding(24)
+  .background(Color(white: 0.2))
+}
+
 MainActor.assumeIsolated {
+  save("countdown-banner", bannerSheet(), size: CGSize(width: 418, height: 560))
   save("sheet-light", sheet(.light, .light), size: CGSize(width: 800, height: CGFloat(states.count) * 176 + 48))
   save("sheet-dark", sheet(.dark, .dark), size: CGSize(width: 800, height: CGFloat(states.count) * 176 + 48))
   let height = CGFloat(registrationStates.count) * 176 + 48

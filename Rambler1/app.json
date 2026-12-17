@@ -29,7 +29,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.johngeddes.ramblerregistrar",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true
       },
       "entitlements": {
         "com.apple.security.application-groups": [

@@ -7,5 +7,6 @@ struct RamblerWidgetBundle: WidgetBundle {
   var body: some Widget {
     NextClassWidget()
     RegistrationWidget()
+    RegistrationLiveActivity()
   }
 }

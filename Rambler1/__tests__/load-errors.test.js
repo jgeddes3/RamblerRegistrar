@@ -32,6 +32,7 @@ jest.mock('../firestore-data', () => ({
   getSectionsByClassNumbers: (...a) => mockData.getSectionsByClassNumbers(...a),
   fetchUserPrimaryLocation: (...a) => mockData.fetchUserPrimaryLocation(...a),
   fetchBuildings: jest.fn(async () => []),
+  subscribeScheduleChanges: jest.fn(() => () => {}), // the pop-up's "is it on my schedule" read listens here
   addWatch: jest.fn(), removeWatch: jest.fn(), addCourseToPlan: jest.fn(), addSectionToSchedule: jest.fn(),
   PLAN_TERM_CAP: 15,
 }));

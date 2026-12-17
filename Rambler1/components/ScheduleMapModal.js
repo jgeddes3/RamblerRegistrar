@@ -201,8 +201,8 @@ const ScheduleMapModal = ({
               <DayMap stops={stops} home={home} extras={eventPins} />
               {rome ? (
                 <Text style={s.mapNote}>
-                  Rome classes meet at the {ROME_CENTER.label}, {ROME_CENTER.address}. On-site
-                  classes meet around the city: their class notes in LOCUS say where.
+                  Rome classes meet at the {ROME_CENTER.label}, {ROME_CENTER.address}. Some
+                  are taught at sites around the city. Their class notes say which.
                 </Text>
               ) : null}
               {dayBlocks.length === 0 ? <Text style={s.noClassText}>No classes this day.</Text> : null}

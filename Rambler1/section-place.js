@@ -196,6 +196,9 @@ const joinAnd = (items) => {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 };
 
+/** Where a student changes which sections they are shown. */
+export const HIDDEN_HINT = 'To see them, change "Which classes I can take" in Profile.';
+
 /**
  * What was left out of a list for this kind of student, in words:
  *   { total: 5, text: 'Not shown: 3 Rome Center sections and 2 high-school sections.' }

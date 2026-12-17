@@ -103,7 +103,7 @@ export function fitVerdict(count, termLabel) {
   if (count >= ROME_MIN_CLASSES) {
     return {
       headline: `${count} of your remaining requirements have a Rome class in ${term}`,
-      detail: `A Rome term is ${ROME_MIN_CLASSES} to 6 classes, so you could fill one with classes you need. It would move you toward graduation as a term in Chicago would.`,
+      detail: `A Rome term is ${ROME_MIN_CLASSES} to 6 classes, so you could fill a Rome term with classes you need.`,
     };
   }
   if (count > 0) {

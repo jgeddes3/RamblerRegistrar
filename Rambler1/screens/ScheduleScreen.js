@@ -38,7 +38,7 @@ import ScheduleGrid from '../components/ScheduleGrid';
 import ErrorState from '../components/ErrorState';
 import RegisterInLocus from '../components/RegisterInLocus';
 import GenerateScheduleModal from '../components/GenerateScheduleModal';
-import { sectionsFor, hiddenSummary, whereLine } from '../section-place';
+import { sectionsFor, hiddenSummary, whereLine, HIDDEN_HINT } from '../section-place';
 import { useStudentKind } from '../student-kind';
 import ScheduleMapModal from '../components/ScheduleMapModal';
 import CourseDetailModal from '../CourseDetailModal';
@@ -1236,7 +1236,7 @@ const ScheduleScreen = () => {
               ) : hiddenCourseSections.total > 0 ? (
                 <>
                   <Text style={s.noMatchText}>No sections you can take in {TERM.label}</Text>
-                  <Text style={s.hiddenNote}>{hiddenCourseSections.text}</Text>
+                  <Text style={s.hiddenNote}>{hiddenCourseSections.text} {HIDDEN_HINT}</Text>
                 </>
               ) : (
                 <Text style={s.noMatchText}>No sections for {TERM.label}</Text>

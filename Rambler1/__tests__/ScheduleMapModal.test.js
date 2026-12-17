@@ -200,6 +200,7 @@ describe('a term in Rome', () => {
     expect(map.stops[0].longitude).toBeCloseTo(12.4376, 3);
     expect(map.home).toBeNull();
     expect(screen.getByText(/Rome classes meet at the John Felice Rome Center, Via Massimi 114-A/)).toBeTruthy();
+    expect(screen.getByText(/Some\s+are taught at sites around the city/)).toBeTruthy();
     expect(screen.queryByText(/Leave home by/)).toBeNull();
     expect(screen.queryByText(/Add your home address/)).toBeNull();
   });

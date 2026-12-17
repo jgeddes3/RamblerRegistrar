@@ -21,7 +21,7 @@ import {
   ROME_RULES, ROME_APPLY_URL, ROME_CENTER, ROME_READ_ON, upcomingRomeDeadlines, romeDatesText,
 } from '../rome-center';
 import { saveStudentKind, useStudentKind } from '../student-kind';
-import { FONT, FONT_SEMI, MAROON, STONE, INK, PARCHMENT, HAIRLINE, EYEBROW, CARD } from '../theme';
+import { FONT, FONT_SEMI, MAROON, STONE, INK, PARCHMENT, HAIRLINE, CARD } from '../theme';
 
 const isChosen = (p) => !!p && p.id != null && p.id !== 'undecided';
 
@@ -85,7 +85,7 @@ export default function RomeScreen() {
     <ScrollView style={s.page} contentContainerStyle={s.content}>
       <Text style={s.lead}>
         The {ROME_CENTER.label} is Loyola's campus in Rome. A term there takes the place of a
-        term in Chicago, so the question is how much of what you still need Rome can cover.
+        term in Chicago. Below is how many of your remaining requirements its classes can cover.
       </Text>
 
       {loading ? (
@@ -214,7 +214,7 @@ function TermFit({ term, sections, degree, signedIn }) {
               : 'Sign in and choose a major to see which of your requirements Rome covers.'}
           </Text>
         )}
-        <Text style={s.listLabel}>Every Rome course in {term.label} ({courses.length})</Text>
+        <Text style={s.listLabel}>All Rome courses in {term.label} ({courses.length})</Text>
         <Text style={s.courseList}>
           {courses.map((c) => (c.title ? `${c.code} ${c.title}` : c.code)).join('\n')}
         </Text>
@@ -239,7 +239,7 @@ const s = StyleSheet.create({
   matchNeed: { fontFamily: FONT_SEMI, fontSize: 17, color: INK },
   matchFrom: { fontSize: 13, color: STONE, marginTop: 1 },
   matchCourses: { fontFamily: FONT, fontSize: 16, color: INK, lineHeight: 22, marginTop: 4 },
-  listLabel: { ...EYEBROW, marginTop: 14, marginBottom: 6 },
+  listLabel: { fontFamily: FONT_SEMI, fontSize: 17, color: INK, marginTop: 14, marginBottom: 6 },
   courseList: { fontFamily: FONT, fontSize: 16, color: INK, lineHeight: 23 },
   button: {
     minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: MAROON,

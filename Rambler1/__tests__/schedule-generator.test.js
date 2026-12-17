@@ -625,7 +625,7 @@ describe('generateSchedules and sections with no meeting time', () => {
     });
     expect(candidates).toHaveLength(1);
     expect(candidates[0].sections.map((s) => s.section_number)).toEqual(['001', '800']);
-    expect(notes.join(' ')).toMatch(/sections with no meeting time were allowed/);
+    expect(notes.join(' ')).toMatch(/these include sections with no meeting time/);
   });
 
   test('the online preference reads the room, not only the saved mode', () => {

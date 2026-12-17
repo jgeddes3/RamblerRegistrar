@@ -158,7 +158,7 @@ describe('Search hides sections the student cannot register for', () => {
   test('a course offered only in Rome says there is nothing they can take, and why', async () => {
     await search([ROME]);
     await screen.findByText('No sections you can take in Spring 2027');
-    expect(screen.getByText('Not shown: 1 Rome Center section.')).toBeTruthy();
+    expect(screen.getByText('Not shown: 1 Rome Center section. To see them, change "Which classes I can take" in Profile.')).toBeTruthy();
     expect(screen.queryByText('Sec 03')).toBeNull();
   });
 

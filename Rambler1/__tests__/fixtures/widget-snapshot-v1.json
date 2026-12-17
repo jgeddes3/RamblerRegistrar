@@ -24,7 +24,13 @@
       "code": "PHIL 130",
       "title": "Philosophy & Persons",
       "place": "Cuneo Hall",
-      "color": "#6B4E8E"
+      "color": "#6B4E8E",
+      "walk": {
+        "min": 0,
+        "gapMin": 165,
+        "mode": "walk",
+        "status": "ok"
+      }
     },
     {
       "weekday": 3,

@@ -33,6 +33,17 @@ struct ClassDisplay: Equatable {
   let leaveLine: String?
   /// "Next: PHIL 130 at 2:00 PM", under a class in progress.
   let footnote: String?
+  /// Getting to the next class from the one before it: "8 min walk",
+  /// "Same building", "Tight: 12 min walk", "Other campus".
+  let walkLine: String?
+  /// The gap is shorter than the trip: draw walkLine as a warning.
+  let walkWarning: Bool
+  /// The SF Symbol beside walkLine: walking, the shuttle, or a warning.
+  let walkSymbol: String
+  /// What is next, without the "Next:" label, for the small widget when a
+  /// walk line sits under it and the full footnote won't fit: "PHIL 130 at
+  /// 2:00 PM". Only for a next class today.
+  let nextShort: String?
   let colorHex: String?
   /// The classes after this one on the same day.
   let rows: [ClassRow]
@@ -136,15 +147,41 @@ enum Display {
     return "\(dayName(o.start, from: now, calendar: calendar)) at \(t)"
   }
 
+  /// The words for a transfer, short enough for the small widget's one line
+  /// (about twenty characters). The full picture is a tap away on the day
+  /// map. `fromHere`: the reader is sitting in the class being left, so the
+  /// line is about the class after it.
+  static func walkText(
+    _ walk: ScheduleSnapshot.Walk, fromHere: Bool
+  ) -> (line: String, warning: Bool, symbol: String) {
+    if walk.mode == "shuttle" {
+      // The other campus is an hour away by shuttle: a warning when the gap
+      // is shorter than that, a heads-up when it isn't.
+      let warning = walk.status == "impossible"
+      return (fromHere ? "Next: other campus" : "Other campus", warning,
+              warning ? "exclamationmark.triangle.fill" : "bus")
+    }
+    if walk.status == "tight" {
+      return ("Tight: \(walk.min) min walk", true, "exclamationmark.triangle.fill")
+    }
+    if walk.min <= 0 { return ("Same building", false, "figure.walk") }
+    return (fromHere ? "\(walk.min) min walk from here" : "\(walk.min) min walk", false, "figure.walk")
+  }
+
   private static func classDisplay(_ s: ScheduleNow, at now: Date, calendar: Calendar) -> ClassDisplay {
     // A class in progress leads; what comes next is its footnote.
     if let current = s.current {
       var footnote: String?
       var rows: [ClassRow] = []
+      var walk: (line: String, warning: Bool, symbol: String)?
+      var nextShort: String?
       if let next = s.next {
         footnote = "Next: \(next.block.code) \(whenPhrase(next, at: now, calendar: calendar))"
         if calendar.isDate(next.start, inSameDayAs: now) {
           rows = ([next] + s.later).map { row($0, calendar: calendar) }
+          // The trip from this class to the next one.
+          if let info = next.block.walk { walk = walkText(info, fromHere: true) }
+          nextShort = "\(next.block.code) at \(time(next.start, calendar: calendar))"
         }
       }
       let until = "Until \(time(current.end, calendar: calendar))"
@@ -158,6 +195,10 @@ enum Display {
         place: current.block.place,
         leaveLine: nil,
         footnote: footnote,
+        walkLine: walk?.line,
+        walkWarning: walk?.warning ?? false,
+        walkSymbol: walk?.symbol ?? "figure.walk",
+        nextShort: nextShort,
         colorHex: current.block.color,
         rows: rows,
         inline: "\(current.block.code) until \(time(current.end, calendar: calendar))",
@@ -168,7 +209,9 @@ enum Display {
     guard let next = s.next else {
       return ClassDisplay(
         eyebrow: "", code: "", title: "", headlineTime: "", when: "", range: "", place: "",
-        leaveLine: nil, footnote: nil, colorHex: nil, rows: [], inline: "", weekday: 0)
+        leaveLine: nil, footnote: nil, walkLine: nil, walkWarning: false,
+        walkSymbol: "figure.walk", nextShort: nil,
+        colorHex: nil, rows: [], inline: "", weekday: 0)
     }
     let away = daysAway(next.start, from: now, calendar: calendar)
     let eyebrow = away <= 0 ? "NEXT CLASS" : dayName(next.start, from: now, calendar: calendar).uppercased()
@@ -176,6 +219,10 @@ enum Display {
     if let leaveBy = next.leaveBy {
       leaveLine = "Leave by \(time(leaveBy, calendar: calendar))"
     }
+    // Between two classes today: the trip from the last one. (A class on a
+    // later day is that day's first, which has leave-by instead.)
+    var walk: (line: String, warning: Bool, symbol: String)?
+    if away <= 0, let info = next.block.walk { walk = walkText(info, fromHere: false) }
     let startText = time(next.start, calendar: calendar)
     let when = away <= 0 ? startText : "\(dayName(next.start, from: now, calendar: calendar)), \(startText)"
     return ClassDisplay(
@@ -188,6 +235,10 @@ enum Display {
       place: next.block.place,
       leaveLine: leaveLine,
       footnote: nil,
+      walkLine: walk?.line,
+      walkWarning: walk?.warning ?? false,
+      walkSymbol: walk?.symbol ?? "figure.walk",
+      nextShort: nil,
       colorHex: next.block.color,
       rows: s.later.map { row($0, calendar: calendar) },
       inline: "\(next.block.code) \(whenPhrase(next, at: now, calendar: calendar))",

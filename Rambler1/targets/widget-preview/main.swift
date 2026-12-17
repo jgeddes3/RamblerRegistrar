@@ -48,7 +48,30 @@ let small = CGSize(width: 158, height: 158)
 let medium = CGSize(width: 338, height: 158)
 let rect = CGSize(width: 160, height: 72)
 
+// A day with transfers the fixture doesn't have: a walk that fits, one that
+// doesn't, and a class on the other campus.
+func transferDay() -> SnapshotRead {
+  let fall = ScheduleSnapshot.Term(code: "1266", label: "Fall 2026", start: "2026-08-21", end: "2026-12-20")
+  func block(_ code: String, _ place: String, _ start: Int, _ end: Int, _ walk: ScheduleSnapshot.Walk?) -> ScheduleSnapshot.Block {
+    .init(weekday: 2, startMin: start, endMin: end, code: code, title: "", place: place, color: nil, walk: walk)
+  }
+  return .ok(ScheduleSnapshot(v: 1, generatedAt: nil, term: fall, blocks: [
+    block("COMP 271", "Cuneo Hall 109", 540, 590, nil),
+    block("MATH 162", "Dumbach Hall 227", 620, 670,
+          .init(min: 8, gapMin: 30, mode: "walk", status: "ok")),
+    block("THEO 100", "Mundelein Center 204", 680, 730,
+          .init(min: 12, gapMin: 10, mode: "walk", status: "tight")),
+    block("BLAW 201", "Corboy Law Center 301", 760, 810,
+          .init(min: 60, gapMin: 30, mode: "shuttle", status: "impossible")),
+  ], leaveBy: [:]))
+}
+let transfers = transferDay()
+
 let states: [(String, WidgetDisplay)] = [
+  ("w1-between-classes", display(transfers, at(2026, 11, 2, 10, 0))),
+  ("w2-in-class-then-walk", display(transfers, at(2026, 11, 2, 9, 20))),
+  ("w3-in-class-then-tight", display(transfers, at(2026, 11, 2, 10, 40))),
+  ("w4-other-campus", display(transfers, at(2026, 11, 2, 12, 15))),
   ("1-next-today", display(read, at(2026, 11, 2, 7, 0))),
   ("2-in-class", display(read, at(2026, 11, 2, 10, 40))),
   ("3-last-class", display(read, at(2026, 11, 2, 14, 30))),
@@ -79,7 +102,7 @@ let states: [(String, WidgetDisplay)] = [
 }
 
 MainActor.assumeIsolated {
-  save("sheet-light", sheet(.light, .light), size: CGSize(width: 800, height: 7 * 176 + 48))
-  save("sheet-dark", sheet(.dark, .dark), size: CGSize(width: 800, height: 7 * 176 + 48))
+  save("sheet-light", sheet(.light, .light), size: CGSize(width: 800, height: CGFloat(states.count) * 176 + 48))
+  save("sheet-dark", sheet(.dark, .dark), size: CGSize(width: 800, height: CGFloat(states.count) * 176 + 48))
 }
 print("rendered")

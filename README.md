@@ -33,7 +33,7 @@ Backend infrastructure is built and working. UI is next.
 
 ## Home Screen widget (iOS)
 
-A "Next Class" widget for the Home Screen and Lock Screen: the next class, where it is, and when to leave. It works from a small snapshot of the schedule that the app writes to storage the two share, so it keeps counting down without the app running.
+A "Next Class" widget for the Home Screen and Lock Screen: the next class, where it is, when to leave, and how far it is from the class before it (with a warning when the gap is too short). Tapping it opens that day's map in the app, where every class has walking directions. It works from a small snapshot of the schedule that the app writes to storage the two share, so it keeps counting down without the app running.
 
 | Piece | Where | Language |
 |---|---|---|
@@ -41,6 +41,7 @@ A "Next Class" widget for the Home Screen and Lock Screen: the next class, where
 | Hand-off to shared storage | `Rambler1/widget-bridge.js`, `Rambler1/modules/rambler-widget-bridge` | JS, Swift |
 | "What is next", and the words shown | `Rambler1/targets/widget/Core` | Swift (Foundation only) |
 | The widget and its views | `Rambler1/targets/widget` | Swift (WidgetKit, SwiftUI) |
+| Where a tap lands | `Rambler1/widget-link.js`, `Rambler1/screens/DayMapScreen.js` | JS |
 
 There is no `ios/` folder in the repo. `expo prebuild` generates the Xcode project, and `@bacons/apple-targets` adds the widget target to it from `Rambler1/targets/widget`.
 

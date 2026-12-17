@@ -25,7 +25,7 @@ struct NextClassProvider: TimelineProvider {
       eyebrow: "NEXT CLASS", code: "COMP 271", title: "Data Structures",
       headlineTime: "10:25 AM", when: "10:25 AM", range: "10:25 – 11:15 AM",
       place: "Cuneo Hall 109", leaveLine: "Leave by 10:15 AM", footnote: nil,
-      colorHex: nil,
+      walkLine: nil, walkWarning: false, walkSymbol: "figure.walk", nextShort: nil, colorHex: nil,
       rows: [ClassRow(time: "2:00 PM", code: "PHIL 130", place: "Cuneo Hall", colorHex: nil)],
       inline: "COMP 271 at 10:25 AM", weekday: 2)))
 

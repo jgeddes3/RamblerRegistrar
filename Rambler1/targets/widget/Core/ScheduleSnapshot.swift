@@ -21,6 +21,20 @@ struct ScheduleSnapshot: Codable, Equatable {
     let end: String?
   }
 
+  /// How to get to a class from the one before it that day (the day map's
+  /// transfer check, worked out by the app).
+  struct Walk: Codable, Equatable {
+    /// Minutes needed: 0 = same building; for "shuttle", the other campus.
+    let min: Int
+    /// Minutes between the two classes.
+    let gapMin: Int
+    /// "walk" or "shuttle".
+    let mode: String
+    /// "ok", "tight" (the gap is shorter than the walk) or "impossible"
+    /// (the other campus, with less than the shuttle needs).
+    let status: String
+  }
+
   struct Block: Codable, Equatable {
     /// 1 = Sunday ... 7 = Saturday, as Calendar counts weekdays.
     let weekday: Int
@@ -31,6 +45,9 @@ struct ScheduleSnapshot: Codable, Equatable {
     let title: String
     let place: String
     let color: String?
+    /// Absent for the first class of a day, and in snapshots written before
+    /// this existed: optional, so both still read.
+    var walk: Walk? = nil
 
     var isUsable: Bool {
       (1...7).contains(weekday) && startMin >= 0 && endMin > startMin && endMin <= 24 * 60

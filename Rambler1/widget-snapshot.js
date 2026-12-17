@@ -20,6 +20,7 @@
 
 import { sectionsToBlocks } from './schedule-utils';
 import { leaveByForDay } from './leave-by';
+import { dayTransitions } from './commute-utils';
 import { termDatesFor } from './term';
 
 export const SNAPSHOT_VERSION = 1;
@@ -50,11 +51,22 @@ export function placeOf(section) {
  * -> {
  *   v, generatedAt (ISO),
  *   term: { code, label, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD' } | null,
- *   blocks: [{ weekday, startMin, endMin, code, title, place, color }],
+ *   blocks: [{ weekday, startMin, endMin, code, title, place, color, walk? }],
  *   leaveBy: { '<weekday>': { min, travelMin, mode: 'walk'|'transit' } },
  * }
  * term null = no term in session. blocks are sorted by weekday, then start.
  * leaveBy has an entry only for days whose first class can be timed from home.
+ * walk is how to get to a class from the one before it that day, the same
+ * numbers the day map shows (commute-utils.dayTransitions):
+ *   { min, gapMin, mode: 'walk'|'shuttle', status: 'ok'|'tight'|'impossible' }
+ * min is the minutes needed (0 = same building; shuttle = the other campus),
+ * gapMin the minutes between the two classes. It is
+ * left out for the first class of a day, when either building can't be
+ * placed, and when the two classes overlap (a conflict, not a walk).
+ *
+ * walk was added without a version bump: it is optional on both sides, so a
+ * snapshot written before it existed still reads, and so does a new one in
+ * an older widget.
  * null when `loaded` is a failed read: there is nothing true to write.
  */
 export function buildWidgetSnapshot({ loaded, home, now = new Date() } = {}) {
@@ -66,6 +78,16 @@ export function buildWidgetSnapshot({ loaded, home, now = new Date() } = {}) {
   const dates = termDatesFor(term);
   const all = sectionsToBlocks(sections || []);
 
+  // Block key -> how to reach it from the class before it that day.
+  const walkByKey = {};
+  for (const day of Object.keys(WEEKDAY)) {
+    const dayBlocks = all.filter((b) => b.day === day);
+    for (const t of dayTransitions(dayBlocks, buildings)) {
+      if (t.neededMin == null || t.gapMin < 0) continue;
+      walkByKey[t.to.key] = { min: t.neededMin, gapMin: t.gapMin, mode: t.mode, status: t.status };
+    }
+  }
+
   const blocks = all
     .filter((b) => WEEKDAY[b.day] && Number.isFinite(b.startMin) && Number.isFinite(b.endMin))
     .map((b) => ({
@@ -76,6 +98,7 @@ export function buildWidgetSnapshot({ loaded, home, now = new Date() } = {}) {
       title: text(b.section && b.section.title, 80),
       place: placeOf(b.section),
       color: b.color,
+      ...(walkByKey[b.key] ? { walk: walkByKey[b.key] } : {}),
     }))
     .sort((a, b) => a.weekday - b.weekday || a.startMin - b.startMin || a.endMin - b.endMin);
 

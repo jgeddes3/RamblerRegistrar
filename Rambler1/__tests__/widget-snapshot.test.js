@@ -61,6 +61,40 @@ test('blocks are parsed: weekday numbers as Swift counts them, minutes, sorted',
   });
 });
 
+test('walk: how to reach a class from the one before it, the same numbers the day map shows', () => {
+  const { blocks } = build();
+  // Monday's PHIL 130 follows COMP 271 in the same building, 165 minutes later.
+  expect(blocks[1].walk).toEqual({ min: 0, gapMin: 165, mode: 'walk', status: 'ok' });
+  // The first class of every day has no walk (that is what leave-by is for).
+  expect(blocks.filter((b) => b.walk).map((b) => b.code)).toEqual(['PHIL 130']);
+  expect('walk' in blocks[0]).toBe(false);
+});
+
+test('walk: a tight transfer, another campus, an unknown building and a conflict', () => {
+  const far = { id: 'corboy', name: 'Corboy Law Center', latitude: 41.8970, longitude: -87.6260, campus: 'WTC' };
+  const at = (n, building, start, end) => ({
+    class_number: String(n), subject: 'TEST', catalog_number: String(n), title: '', meeting_days: 'Mo',
+    meeting_time_start: start, meeting_time_end: end, building,
+  });
+  const sections = [
+    at(1, 'Cuneo Hall', '9:00AM', '9:50AM'),
+    at(2, 'Dumbach Hall', '9:50AM', '10:40AM'),      // no gap, another building: tight
+    at(3, 'Corboy Law Center', '10:55AM', '11:45AM'), // 15 min to the other campus: impossible
+    at(4, 'Somewhere Unknown', '12:00PM', '12:50PM'), // can't be placed: no walk
+    at(5, 'Cuneo Hall', '2:00PM', '3:00PM'),          // after the unknown one: no walk either
+    at(6, 'Dumbach Hall', '2:30PM', '3:30PM'),        // overlaps 5: a conflict, not a walk
+  ];
+  const { blocks } = build({ loaded: loaded({ sections, buildings: [...BUILDINGS, far] }) });
+  const walk = Object.fromEntries(blocks.map((b) => [b.code, b.walk]));
+  expect(walk['TEST 1']).toBeUndefined();
+  expect(walk['TEST 2']).toMatchObject({ gapMin: 0, mode: 'walk', status: 'tight' });
+  expect(walk['TEST 2'].min).toBeGreaterThan(0);
+  expect(walk['TEST 3']).toEqual({ min: 60, gapMin: 15, mode: 'shuttle', status: 'impossible' });
+  expect(walk['TEST 4']).toBeUndefined();
+  expect(walk['TEST 5']).toBeUndefined();
+  expect(walk['TEST 6']).toBeUndefined();
+});
+
 test('the term carries its rough first and last day as plain dates', () => {
   expect(build().term).toEqual({ code: '1266', label: 'Fall 2026', start: '2026-08-21', end: '2026-12-20' });
 });

@@ -9,20 +9,24 @@ struct Palette {
   let stone: Color
   let brand: Color
   let hairline: Color
+  /// A transfer that won't fit (WARN.fg in theme.js).
+  let warning: Color
 
   static let light = Palette(
     background: Color(hex: "#FBF9F4") ?? .white,   // PARCHMENT
     ink: Color(hex: "#26191E") ?? .black,          // INK
     stone: Color(hex: "#7A7069") ?? .gray,         // STONE
     brand: Color(hex: "#A30046") ?? .red,          // MAROON
-    hairline: Color(hex: "#E9E2D8") ?? .gray)      // HAIRLINE
+    hairline: Color(hex: "#E9E2D8") ?? .gray,      // HAIRLINE
+    warning: Color(hex: "#92400E") ?? .orange)     // WARN.fg
 
   static let dark = Palette(
     background: Color(hex: "#1D1518") ?? .black,
     ink: Color(hex: "#F6F1EA") ?? .white,
     stone: Color(hex: "#B5AAA1") ?? .gray,
     brand: Color(hex: "#F08FB4") ?? .pink,         // maroon lifted to read on dark
-    hairline: Color(hex: "#3A2D31") ?? .gray)
+    hairline: Color(hex: "#3A2D31") ?? .gray,
+    warning: Color(hex: "#F5C06A") ?? .orange)
 
   static func of(_ scheme: ColorScheme) -> Palette { scheme == .dark ? .dark : .light }
 }

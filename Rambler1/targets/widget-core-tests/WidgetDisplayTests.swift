@@ -115,4 +115,108 @@ final class WidgetDisplayTests: XCTestCase {
     XCTAssertEqual(WidgetLink.dayMap(weekday: 0)?.absoluteString, "ramblerregistrar://day-map")
     XCTAssertEqual(WidgetLink.dayMap(weekday: 9)?.absoluteString, "ramblerregistrar://day-map")
   }
+
+  // MARK: the walk to the next class
+
+  private func day(_ blocks: [ScheduleSnapshot.Block]) -> ScheduleSnapshot {
+    let fall = ScheduleSnapshot.Term(code: "1266", label: "Fall 2026", start: "2026-08-21", end: "2026-12-20")
+    return ScheduleSnapshot(v: 1, generatedAt: nil, term: fall, blocks: blocks, leaveBy: [:])
+  }
+
+  private func monday(_ code: String, _ start: Int, _ end: Int, walk: ScheduleSnapshot.Walk? = nil) -> ScheduleSnapshot.Block {
+    .init(weekday: 2, startMin: start, endMin: end, code: code, title: "", place: "Somewhere 1", color: nil, walk: walk)
+  }
+
+  func testTheFixturesWalkDecodesAndReadsAsTheSameBuilding() throws {
+    let snapshot = try fixture()
+    XCTAssertEqual(snapshot.blocks[1].walk, .init(min: 0, gapMin: 165, mode: "walk", status: "ok"))
+    XCTAssertNil(snapshot.blocks[0].walk)
+    // Between COMP 271 and PHIL 130, both in Cuneo Hall.
+    let between = try XCTUnwrap(display(snapshot, at(2026, 11, 2, 12, 0)))
+    XCTAssertEqual(between.code, "PHIL 130")
+    XCTAssertEqual(between.walkLine, "Same building")
+    XCTAssertFalse(between.walkWarning)
+    XCTAssertNil(between.leaveLine)
+  }
+
+  func testBetweenClassesItSaysHowFarFromTheLastOne() throws {
+    let walk = ScheduleSnapshot.Walk(min: 8, gapMin: 30, mode: "walk", status: "ok")
+    let snapshot = day([monday("A 1", 540, 590), monday("B 2", 620, 670, walk: walk)])
+    let d = try XCTUnwrap(display(snapshot, at(2026, 11, 2, 10, 0)))
+    XCTAssertEqual(d.code, "B 2")
+    XCTAssertEqual(d.walkLine, "8 min walk")
+    XCTAssertFalse(d.walkWarning)
+  }
+
+  func testInClassItIsAboutGettingToTheNextOneFromHere() throws {
+    let walk = ScheduleSnapshot.Walk(min: 8, gapMin: 30, mode: "walk", status: "ok")
+    let snapshot = day([monday("A 1", 540, 590), monday("B 2", 620, 670, walk: walk)])
+    let d = try XCTUnwrap(display(snapshot, at(2026, 11, 2, 9, 20)))
+    XCTAssertEqual(d.eyebrow, "NOW")
+    XCTAssertEqual(d.footnote, "Next: B 2 at 10:20 AM")
+    XCTAssertEqual(d.nextShort, "B 2 at 10:20 AM")
+    XCTAssertEqual(d.walkLine, "8 min walk from here")
+    XCTAssertEqual(d.walkSymbol, "figure.walk")
+  }
+
+  func testAGapShorterThanTheWalkIsAWarning() throws {
+    let walk = ScheduleSnapshot.Walk(min: 12, gapMin: 10, mode: "walk", status: "tight")
+    let snapshot = day([monday("A 1", 540, 590), monday("B 2", 600, 650, walk: walk)])
+    let d = try XCTUnwrap(display(snapshot, at(2026, 11, 2, 9, 20)))
+    XCTAssertEqual(d.walkLine, "Tight: 12 min walk")
+    XCTAssertTrue(d.walkWarning)
+    XCTAssertEqual(d.walkSymbol, "exclamationmark.triangle.fill")
+  }
+
+  func testAnotherCampusSaysSoAndWarnsWhenTheShuttleWillNotFit() {
+    let short = ScheduleSnapshot.Walk(min: 60, gapMin: 15, mode: "shuttle", status: "impossible")
+    XCTAssertEqual(Display.walkText(short, fromHere: true).line, "Next: other campus")
+    XCTAssertEqual(Display.walkText(short, fromHere: false).line, "Other campus")
+    XCTAssertTrue(Display.walkText(short, fromHere: true).warning)
+    XCTAssertEqual(Display.walkText(short, fromHere: true).symbol, "exclamationmark.triangle.fill")
+    // With time for the shuttle it is a heads-up, not a warning.
+    let fine = ScheduleSnapshot.Walk(min: 60, gapMin: 90, mode: "shuttle", status: "ok")
+    XCTAssertEqual(Display.walkText(fine, fromHere: false).line, "Other campus")
+    XCTAssertFalse(Display.walkText(fine, fromHere: false).warning)
+    XCTAssertEqual(Display.walkText(fine, fromHere: false).symbol, "bus")
+  }
+
+  func testTheLastClassOfTheDayHasNoShortNextLine() throws {
+    // "PHIL 130 at 2:00 PM" would be wrong for a class that is tomorrow.
+    XCTAssertNil(try XCTUnwrap(display(try fixture(), at(2026, 11, 2, 14, 30))).nextShort)
+  }
+
+  func testEveryWalkLineFitsTheSmallWidgetsOneLine() {
+    // About twenty characters fit beside the icon; a longer line is cut off.
+    let walks: [ScheduleSnapshot.Walk] = [
+      .init(min: 0, gapMin: 10, mode: "walk", status: "ok"),
+      .init(min: 25, gapMin: 40, mode: "walk", status: "ok"),
+      .init(min: 25, gapMin: 10, mode: "walk", status: "tight"),
+      .init(min: 60, gapMin: 15, mode: "shuttle", status: "impossible"),
+      .init(min: 60, gapMin: 90, mode: "shuttle", status: "ok"),
+    ]
+    for walk in walks {
+      for fromHere in [true, false] {
+        XCTAssertLessThanOrEqual(Display.walkText(walk, fromHere: fromHere).line.count, 21)
+      }
+    }
+  }
+
+  func testTheFirstClassOfADayAndClassesOnOtherDaysHaveNoWalkLine() throws {
+    let snapshot = try fixture()
+    XCTAssertNil(try XCTUnwrap(display(snapshot, at(2026, 11, 2, 7, 0))).walkLine)   // first class: leave-by
+    XCTAssertNil(try XCTUnwrap(display(snapshot, at(2026, 11, 2, 18, 0))).walkLine)  // tomorrow's first
+    // In the day's last class, what is next is tomorrow: no walk from here.
+    XCTAssertNil(try XCTUnwrap(display(snapshot, at(2026, 11, 2, 14, 30))).walkLine)
+  }
+
+  func testASnapshotFromBeforeWalksExistedStillReads() {
+    let json = #"""
+    {"v":1,"generatedAt":null,"term":{"code":"1266","label":"Fall 2026","start":null,"end":null},
+     "blocks":[{"weekday":2,"startMin":625,"endMin":675,"code":"COMP 271","title":"","place":"","color":null}],
+     "leaveBy":{}}
+    """#
+    guard case .ok(let snapshot) = SnapshotRead.decode(json) else { return XCTFail("did not decode") }
+    XCTAssertNil(snapshot.blocks[0].walk)
+  }
 }

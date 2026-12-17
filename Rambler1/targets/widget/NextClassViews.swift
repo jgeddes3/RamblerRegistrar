@@ -62,10 +62,15 @@ private struct ClassBlock: View {
   }
 }
 
-/// "Leave by 10:15 AM", or under a class in progress what comes next.
+/// The line under the class: when to leave home for the day's first class;
+/// otherwise how far the next class is from the last one (a warning when the
+/// gap is shorter than the trip), and under a class in progress what's next.
 private struct BottomLine: View {
   let display: ClassDisplay
   let palette: Palette
+  /// The medium widget lists what is next beside this, so it skips the
+  /// "Next: ..." line here.
+  var showFootnote = true
 
   var body: some View {
     if let leave = display.leaveLine {
@@ -74,12 +79,26 @@ private struct BottomLine: View {
         .foregroundStyle(palette.brand)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-    } else if let footnote = display.footnote {
-      Text(footnote)
-        .font(.system(size: 12))
-        .foregroundStyle(palette.stone)
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
+    } else {
+      VStack(alignment: .leading, spacing: 2) {
+        if showFootnote, let footnote = display.footnote {
+          // With a walk line to fit underneath there is one line for this,
+          // so it drops its "Next:" label; otherwise it may take two.
+          Text(display.walkLine == nil ? footnote : (display.nextShort ?? footnote))
+            .font(.system(size: 12))
+            .foregroundStyle(palette.stone)
+            .lineLimit(display.walkLine == nil ? 2 : 1)
+            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if let walk = display.walkLine {
+          Label(walk, systemImage: display.walkSymbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(display.walkWarning ? palette.warning : palette.stone)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+        }
+      }
     }
   }
 }
@@ -140,7 +159,9 @@ struct MediumClassView: View {
           Eyebrow(text: d.eyebrow, color: palette.brand)
           ClassBlock(display: d, palette: palette)
           Spacer(minLength: 0)
-          if d.leaveLine != nil { BottomLine(display: d, palette: palette) }
+          if d.leaveLine != nil || d.walkLine != nil {
+            BottomLine(display: d, palette: palette, showFootnote: false)
+          }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
@@ -210,7 +231,8 @@ struct LockRectangleView: View {
           .lineLimit(1)
           .minimumScaleFactor(0.8)
         Text(d.when).font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
-        Text(d.leaveLine ?? (d.place.isEmpty ? d.title : d.place))
+        // A transfer that won't fit outranks the room: it changes what to do.
+        Text(d.leaveLine ?? (d.walkWarning ? d.walkLine : nil) ?? (d.place.isEmpty ? d.title : d.place))
           .font(.caption)
           .lineLimit(1)
           .minimumScaleFactor(0.8)

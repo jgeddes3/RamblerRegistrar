@@ -55,6 +55,7 @@ import SearchScreen from './screens/SearchScreen';
 import ProgressScreen from './screens/ProgressScreen';
 import MoreScreen from './screens/MoreScreen';
 import PlanningScreen from './screens/PlanningScreen';
+import ImportScreen from './screens/ImportScreen';
 import FastestFillingScreen from './screens/FastestFillingScreen';
 import BookARideScreen from './screens/BookARideScreen';
 import MajorsMinorsScreen from './screens/MajorsMinorsScreen';
@@ -146,6 +147,7 @@ const MoreStack = () => (
   >
     <Stack.Screen name="MoreHome" component={MoreScreen} options={{ headerShown: false }} />
     <Stack.Screen name="Planning" component={PlanningScreen} options={{ title: 'Planning' }} />
+    <Stack.Screen name="Import" component={ImportScreen} options={{ title: 'Import from LOCUS' }} />
     <Stack.Screen name="MajorsMinors" component={MajorsMinorsScreen} options={{ title: 'Majors & Minors', headerShown: false }} />
     <Stack.Screen name="FastestFilling" component={FastestFillingScreen} options={{ title: 'Fills Fast' }} />
     <Stack.Screen name="BookARide" component={BookARideScreen} options={{ title: 'Book a Ride' }} />

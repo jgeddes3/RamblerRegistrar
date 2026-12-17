@@ -29,6 +29,12 @@ const MENU_ROWS = [
     sublabel: 'Courses that filled quickest last cycle',
     icon: 'flash-outline',
   },
+  {
+    key: 'Import',
+    label: 'Import from LOCUS',
+    sublabel: 'Add your classes or registration time from a photo',
+    icon: 'scan-outline',
+  },
   // Campus-life rows: the same list as the top-bar Campus menu.
   ...CAMPUS_LINKS,
   {

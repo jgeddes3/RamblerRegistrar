@@ -41,7 +41,7 @@ import GenerateScheduleModal from '../components/GenerateScheduleModal';
 import ScheduleMapModal from '../components/ScheduleMapModal';
 import CourseDetailModal from '../CourseDetailModal';
 import showAlert from '../alert';
-import { useToast } from '../components/ui/Toast';
+import { useToast, ToastHost } from '../components/ui/Toast';
 import { useRegistrationTerm, resolveRegistrationTerm, scheduleTermOptions, termDatesFor, classDatesFor } from '../term';
 import { afterModalDismiss } from '../modal-sequencing';
 import { writeCacheFile } from '../ics-export';
@@ -190,13 +190,33 @@ const WatchToggle = ({ watching, disabled, onPress }) => (
   </TouchableOpacity>
 );
 
-const ModalSectionRow = ({ section, added, onPress, watching, canWatch, onToggleWatch }) => (
-  <TouchableOpacity style={[s.sectionRow, added && { opacity: 0.45 }]} onPress={onPress}>
+// added: on the schedule already (nothing to press). adding: its save is in
+// flight. busy: another section's save is in flight, so this one waits.
+const ModalSectionRow = ({ section, added, adding, busy, onPress, watching, canWatch, onToggleWatch }) => (
+  <TouchableOpacity
+    style={[s.sectionRow, busy && !adding && { opacity: 0.6 }]}
+    onPress={onPress}
+    disabled={added || adding || busy}
+    accessibilityRole="button"
+    accessibilityState={{ disabled: !!(added || adding || busy), busy: !!adding }}
+    accessibilityLabel={
+      added
+        ? `Section ${section.section_number}, added to your schedule`
+        : `Add section ${section.section_number}, ${meetingSummary(section)}`
+    }
+  >
     <View style={s.sectionTop}>
-      <Text style={s.sectionNum}>
-        Sec {section.section_number}{added ? '  · added' : ''}
-      </Text>
-      <StatusBadge section={section} />
+      <Text style={s.sectionNum}>Sec {section.section_number}</Text>
+      {added ? (
+        <View style={s.addedMark}>
+          <Ionicons name="checkmark-circle" size={16} color={OK.fg} />
+          <Text style={s.addedMarkText}>Added</Text>
+        </View>
+      ) : adding ? (
+        <Text style={s.addingText}>Adding...</Text>
+      ) : (
+        <StatusBadge section={section} />
+      )}
     </View>
     <Text style={s.sectionInfo}>{meetingSummary(section)}</Text>
     <View style={s.sectionMeta}>
@@ -259,7 +279,7 @@ const ScheduleScreen = () => {
       showAlert("Couldn't undo", 'Your schedule is full (40 sections). Remove one, then add this one back.');
       return;
     }
-    if (termCodeRef.current === termCode && loadScheduleRef.current) loadScheduleRef.current();
+    if (termCodeRef.current === termCode && loadScheduleRef.current) loadScheduleRef.current({ quiet: true });
   };
   const [buildings, setBuildings] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -285,6 +305,8 @@ const ScheduleScreen = () => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  // The section whose add is being saved (its row says so), or null.
+  const [addingId, setAddingId] = useState(null);
   // The catalog search could not be read (shown instead of "No courses found").
   const [searchFailed, setSearchFailed] = useState(false);
   const [pickedCourse, setPickedCourse] = useState(null); // {code, name}
@@ -304,9 +326,12 @@ const ScheduleScreen = () => {
   }, []);
 
   // ---------------------------------------------------------------- loading
-  const loadSchedule = useCallback(async () => {
+  // quiet: read again without taking the schedule off the screen. The first
+  // load and a change of term show the loading page; a reload after the
+  // student's own add, remove or undo must not blank what they are looking at.
+  const loadSchedule = useCallback(async ({ quiet = false } = {}) => {
     if (!signedIn) { setLoading(false); return; }
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const sched = await fetchSchedule(uid, TERM.code); // throws on read error
       const ids = sched?.section_ids || [];
@@ -585,7 +610,7 @@ const ScheduleScreen = () => {
       showAlert('Schedule full', 'A schedule can hold at most 40 sections. Remove one to add another.');
       return null;
     }
-    await loadSchedule();
+    await loadSchedule({ quiet: true });
     return res;
   }, [loadSchedule, loadFailed]);
 
@@ -670,9 +695,12 @@ const ScheduleScreen = () => {
       return;
     }
     const doAdd = async () => {
+      setAddingId(classNum);
       const ok = await persistChange(() => addSectionToSchedule(uid, TERM.code, classNum));
+      setAddingId(null);
       if (ok) {
-        closeAddModal();
+        // The window stays open: a lecture and its lab, or a whole term, are
+        // added one after another. The row turns to "Added"; Done closes.
         toast.show({
           message: `${courseCodeOf(section)} Sec ${section.section_number} added.`,
           actionLabel: 'Undo',
@@ -1082,10 +1110,21 @@ const ScheduleScreen = () => {
         <View accessibilityViewIsModal style={s.modalContainer}>
           <View style={s.modalHeader}>
             <Text accessibilityRole="header" style={s.modalTitle}>Add a Class</Text>
-            <TouchableOpacity onPress={closeAddModal} style={s.modalClose}>
+            <TouchableOpacity
+              onPress={closeAddModal}
+              style={s.modalClose}
+              accessibilityRole="button"
+              accessibilityLabel="Done adding classes"
+            >
               <Text style={s.modalCloseText}>Done</Text>
             </TouchableOpacity>
           </View>
+          {/* How many are on the schedule now: goes up as classes are added. */}
+          <Text style={s.modalCount} accessibilityLiveRegion="polite">
+            {scheduleIds.length === 0
+              ? `Nothing on your ${TERM.label} schedule yet`
+              : `${scheduleIds.length} ${scheduleIds.length === 1 ? 'class' : 'classes'} on your ${TERM.label} schedule`}
+          </Text>
 
           <TextInput
             style={s.searchInput}
@@ -1167,6 +1206,8 @@ const ScheduleScreen = () => {
                     <ModalSectionRow
                       section={item}
                       added={scheduleIds.includes(String(item.class_number))}
+                      adding={addingId === String(item.class_number)}
+                      busy={saving}
                       onPress={() => addSection(item)}
                       watching={watched.has(String(item.class_number))}
                       canWatch={signedIn}
@@ -1281,6 +1322,8 @@ const ScheduleScreen = () => {
               <Text style={s.noMatchText}>Search by course code or name</Text>
             </ScrollView>
           )}
+          {/* This window covers the screen's toast host: "added, Undo" shows here. */}
+          <ToastHost bottom={28} />
         </View>
       </Modal>
     </View>
@@ -1415,7 +1458,12 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, paddingBottom: 8,
   },
   modalTitle: { flex: 1, fontFamily: FONT, fontSize: 26, color: MAROON },
-  modalClose: { padding: 6 },
+  // 44 pt: the way out of a window that now stays open.
+  modalClose: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
+  modalCount: { fontSize: 14, color: STONE, paddingHorizontal: 16, marginTop: -4, marginBottom: 8 },
+  addedMark: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  addedMarkText: { fontSize: 14, fontWeight: '600', color: OK.fg },
+  addingText: { fontSize: 14, color: STONE },
   modalCloseText: { fontFamily: FONT_SEMI, fontSize: 16, color: MAROON, },
   searchInput: {
     fontFamily: FONT, fontSize: 17, color: '#333',

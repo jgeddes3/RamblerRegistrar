@@ -12,6 +12,8 @@ import { initDatabase } from './Database';
 import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
 import { initWalkTimes } from './walk-times';
+import { TEST_TOOLS_BUILD, hydrateTestTools } from './test-tools';
+import TestToolsScreen from './screens/TestToolsScreen';
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
 import CalendarSyncGate from './components/CalendarSyncGate';
@@ -76,6 +78,8 @@ setupSeatAlertCategory();
 // Real walking times from Apple Maps, where the phone can get them: from
 // here on the commute math uses them when it has them.
 initWalkTimes(AsyncStorage);
+// Test builds only: what a tester chose last time (a no-op in the store app).
+hydrateTestTools(AsyncStorage);
 // The shortcuts under the app icon (same contract; components/ShortcutGate.js).
 startAppShortcuts();
 
@@ -153,6 +157,10 @@ const MoreStack = () => (
     <Stack.Screen name="FastestFilling" component={FastestFillingScreen} options={{ title: 'Fills Fast' }} />
     <Stack.Screen name="BookARide" component={BookARideScreen} options={{ title: 'Book a Ride' }} />
     <Stack.Screen name="Map" component={MapScreen} options={{ title: 'Campus Map' }} />
+    {/* Testers' switches. The route exists only in test builds (test-tools.js). */}
+    {TEST_TOOLS_BUILD ? (
+      <Stack.Screen name="TestTools" component={TestToolsScreen} options={{ title: 'Test tools' }} />
+    ) : null}
     {/* Where a tap on the Home Screen widget lands (WidgetLinkGate). */}
     <Stack.Screen name="DayMap" component={DayMapScreen} options={{ title: "Today's Map" }} />
     <Stack.Screen name="Library" component={LibraryScreen} options={{ title: 'Library Hours' }} />

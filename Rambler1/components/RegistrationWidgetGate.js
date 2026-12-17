@@ -24,6 +24,7 @@ import { useRegistrationWindow, loadSavedWindow } from '../registration-window-s
 import { resolveWindow, upcomingRegistrationTerm } from '../registration-window';
 import { loadRegistrationPlan } from '../registration-plan-loader';
 import { refreshRegistrationSnapshot, syncRegistrationCountdown, widgetSupported } from '../widget-bridge';
+import { pretendWindow, useTestTools } from '../test-tools';
 
 const API = { fetchSchedule, getSectionsByClassNumbers, fetchPlans, fetchCourseDetail };
 
@@ -39,6 +40,8 @@ export default function RegistrationWidgetGate() {
   // Each sync works the window out afresh, with its own clock reading.
   const { window: shown } = useRegistrationWindow();
   const windowKey = shown ? `${shown.termCode}|${shown.opensAt.getTime()}|${shown.source}` : '';
+  // A tester changing the pretend window resyncs too (never changes in the store app).
+  const testWindowAt = useTestTools().windowAt;
 
   const lastSyncRef = useRef(0);
   const sync = useCallback(async () => {
@@ -50,7 +53,9 @@ export default function RegistrationWidgetGate() {
       load: async () => {
         const saved = await loadSavedWindow(uid);
         const termCode = upcomingRegistrationTerm(now);
-        const window = resolveWindow({
+        // A test build can pretend the window is a few hours away
+        // (test-tools.js); otherwise the student's own time or the estimate.
+        const window = pretendWindow(termCode, now) || resolveWindow({
           termCode, saved: saved && saved.uid === uid ? saved : null, classYear, isHonors, isAthlete, now,
         });
         const loaded = await loadRegistrationPlan({ uid, termCode, window, api: API, now });
@@ -74,7 +79,7 @@ export default function RegistrationWidgetGate() {
   useEffect(() => {
     if (!supported || authLoading || !profileReady) return;
     sync();
-  }, [supported, authLoading, profileReady, sync, windowKey]);
+  }, [supported, authLoading, profileReady, sync, windowKey, testWindowAt]);
 
   const follows = supported && !!uid;
 

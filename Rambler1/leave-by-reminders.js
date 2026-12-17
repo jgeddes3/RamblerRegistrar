@@ -19,6 +19,7 @@ import * as Notifications from 'expo-notifications';
 import { planLeaveByReminders, LEAVE_BY_ID_PREFIX } from './leave-by';
 import { inSessionTermFor, termDatesFor } from './term';
 import { loadInSessionSchedule } from './in-session-schedule';
+import { pretendTerm } from './test-tools';
 import { formatMinutes } from './schedule-generator';
 
 export const LEAVE_BY_PREF_KEY = '@rambler_leave_by';
@@ -214,7 +215,9 @@ export function refreshLeaveByReminders({ uid, enabled, home, api, load, now = n
         await cancelAll();
         return report({ state: 'none', reason: 'no-home' });
       }
-      const term = inSessionTermFor(now);
+      // (A test build may be pretending a term is in session: test-tools.js.)
+      const pretend = pretendTerm(now);
+      const term = pretend ? { code: pretend.code, label: pretend.label } : inSessionTermFor(now);
       if (!term) {
         await cancelAll();
         return report({ state: 'none', reason: 'summer' });
@@ -228,7 +231,7 @@ export function refreshLeaveByReminders({ uid, enabled, home, api, load, now = n
       if (!loaded || loaded.state !== 'ok') return report({ state: 'failed' });
       const { sections, buildings } = loaded;
 
-      const dates = termDatesFor(term) || {};
+      const dates = (loaded.dates !== undefined ? loaded.dates : termDatesFor(term)) || {};
       const plan = planLeaveByReminders({
         sections, home: place, buildings, termStart: dates.start, termEnd: dates.end, now,
       });

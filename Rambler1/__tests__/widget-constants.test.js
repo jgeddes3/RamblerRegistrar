@@ -93,3 +93,42 @@ test('the page the link opens is registered where the link handler sends it', ()
   expect(read('App.js')).toContain('<Stack.Screen name="DayMap" component={DayMapScreen}');
   expect(read('components/WidgetLinkGate.js')).toContain("navigation.navigate('More', { screen: 'DayMap'");
 });
+
+// ---- the Android widget (react-native-android-widget) --------------------------
+describe('the Android widget', () => {
+  const appJson = require('../app.json');
+  const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'react-native-android-widget');
+
+  test('is registered under the name the app redraws', () => {
+    const { ANDROID_WIDGET_NAME } = jest.requireActual('../widget-android-names');
+    expect(plugin).toBeTruthy();
+    expect(plugin[1].widgets.map((w) => w.name)).toEqual([ANDROID_WIDGET_NAME]);
+  });
+
+  test('refreshes as often as Android allows, and can be resized both ways', () => {
+    const widget = plugin[1].widgets[0];
+    expect(widget.updatePeriodMillis).toBe(30 * 60 * 1000);
+    expect(widget.resizeMode).toBe('horizontal|vertical');
+  });
+
+  test('ships the fonts its face is drawn in', () => {
+    const face = read('components/TodayWidget.js');
+    for (const font of plugin[1].fonts) {
+      expect(fs.existsSync(path.join(ROOT, font))).toBe(true);
+      expect(face).toContain(path.basename(font, '.ttf'));
+    }
+  });
+
+  test('the app starts from index.js, which registers the widget task on Android only', () => {
+    expect(require('../package.json').main).toBe('index.js');
+    const entry = read('index.js');
+    expect(entry).toContain("registerRootComponent(App)");
+    expect(entry).toMatch(/Platform\.OS === 'android'[\s\S]*registerWidgetTaskHandler\(widgetTaskHandler\)/);
+  });
+
+  test('the tap opens the same day-map address the iOS widget uses', () => {
+    const face = read('components/TodayWidget.js');
+    expect(face).toContain("from '../widget-link'");
+    expect(appJson.expo.scheme).toBe(LINK_SCHEME);
+  });
+});

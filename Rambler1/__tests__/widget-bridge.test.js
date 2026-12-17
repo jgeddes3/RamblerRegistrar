@@ -24,6 +24,16 @@ const makeModule = () => ({
 });
 const mockRequire = jest.fn(() => mockModule);
 jest.mock('expo', () => ({ requireOptionalNativeModule: (...a) => mockRequire(...a) }));
+// Android's stand-in for the Swift module (widget-android.js). Loading it
+// throws in a build without the widget library.
+let mockAndroidModule = null;
+let mockAndroidMissing = false;
+jest.mock('../widget-android', () => ({
+  get androidWidgetModule() {
+    if (mockAndroidMissing) throw new Error("'AndroidWidget' could not be found");
+    return mockAndroidModule;
+  },
+}));
 
 import {
   APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND, widgetSupported, writeWidgetSnapshot, clearWidgetSnapshot,
@@ -65,12 +75,33 @@ describe('the native module', () => {
     expect(mockRequire).toHaveBeenCalledWith('RamblerWidgetBridge');
   });
 
-  test('Android, web, or a build without it: unsupported, and every call is a quiet no-op', async () => {
-    for (const os of ['android', 'web']) {
-      __resetWidgetBridgeForTests();
-      Platform.OS = os;
-      expect(widgetSupported()).toBe(false);
-    }
+  test('on Android the JS widget store answers the same calls', async () => {
+    Platform.OS = 'android';
+    mockAndroidMissing = false;
+    mockAndroidModule = makeModule();
+    __resetWidgetBridgeForTests();
+    expect(widgetSupported()).toBe(true);
+    expect(mockRequire).not.toHaveBeenCalled(); // no Swift module is looked up
+    expect(await refresh()).toBe('written');
+    expect(mockAndroidModule.writeSnapshot).toHaveBeenCalledTimes(1);
+    expect(stored().blocks.map((b) => b.code)).toEqual(['COMP 271', 'COMP 271', 'COMP 271']);
+    expect(await refresh()).toBe('unchanged');
+    expect(await refresh({ uid: null })).toBe('cleared');
+    expect(stored()).toBeNull();
+  });
+
+  test('an Android build without the widget library: unsupported', () => {
+    Platform.OS = 'android';
+    mockAndroidMissing = true;
+    __resetWidgetBridgeForTests();
+    expect(widgetSupported()).toBe(false);
+    mockAndroidMissing = false;
+  });
+
+  test('web, or a build without it: unsupported, and every call is a quiet no-op', async () => {
+    __resetWidgetBridgeForTests();
+    Platform.OS = 'web';
+    expect(widgetSupported()).toBe(false);
     expect(mockRequire).not.toHaveBeenCalled();
 
     __resetWidgetBridgeForTests();

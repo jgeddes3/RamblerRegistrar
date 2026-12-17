@@ -4,9 +4,12 @@
 // that writes one string into the App Group the app shares with its widget
 // and asks WidgetKit to redraw. This file is everything JS knows about it.
 //
+// On Android there is no Swift: the widget is drawn from JS, and
+// widget-android.js stands in for the native module with the same calls.
+//
 // Same contract as push.js: nothing here throws, and where there is no
-// widget (Android, web, Expo Go, or a build made before the module existed)
-// every call is a no-op that says so.
+// widget (web, Expo Go, or a build made before the module existed) every
+// call is a no-op that says so.
 //
 // The three names below are written down HERE and nowhere else in JS. The
 // Swift module takes them as arguments. The widget's own copies are in
@@ -25,7 +28,16 @@ let _native; // undefined = not looked up yet, null = not in this build
 function native() {
   if (_native === undefined) {
     try {
-      _native = Platform.OS === 'ios' ? requireOptionalNativeModule('RamblerWidgetBridge') || null : null;
+      if (Platform.OS === 'ios') {
+        _native = requireOptionalNativeModule('RamblerWidgetBridge') || null;
+      } else if (Platform.OS === 'android') {
+        // Android's widget is drawn from JS (widget-android.js), which answers
+        // the same three calls. Loading it throws in a build without the
+        // widget library (Expo Go, an older build): then there is no widget.
+        _native = require('./widget-android').androidWidgetModule || null;
+      } else {
+        _native = null;
+      }
     } catch (e) {
       _native = null;
     }

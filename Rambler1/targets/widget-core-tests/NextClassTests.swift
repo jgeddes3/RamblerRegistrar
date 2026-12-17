@@ -111,22 +111,28 @@ final class NextClassTests: XCTestCase {
 
   // MARK: the timeline
 
-  func testTheTimelineChangesAtEveryStartEndAndMidnight() throws {
+  func testTheTimelineChangesAtEveryStartEndHeadsUpAndMidnight() throws {
     let now = at(2026, 11, 2, 7, 0)
     let dates = NextClass.timelineDates(for: .ok(try fixture()), from: now, calendar: chicago)
     XCTAssertEqual(dates.first, now)
     XCTAssertEqual(dates, dates.sorted())
     XCTAssertEqual(Set(dates).count, dates.count)
     // Monday in full, then into Tuesday.
-    XCTAssertEqual(Array(dates.prefix(8)), [
+    XCTAssertEqual(Array(dates.prefix(12)), [
       now,
+      at(2026, 11, 2, 9, 45),                            // half an hour before leaving home (10:15)
+      at(2026, 11, 2, 9, 55),                            // half an hour before COMP 271
       at(2026, 11, 2, 10, 25), at(2026, 11, 2, 11, 15),  // COMP 271
+      at(2026, 11, 2, 13, 30),                           // half an hour before PHIL 130
       at(2026, 11, 2, 14, 0), at(2026, 11, 2, 15, 15),   // PHIL 130
       at(2026, 11, 3, 0, 0),                             // "Tomorrow" becomes "Today"
-      at(2026, 11, 3, 9, 0), at(2026, 11, 3, 10, 15),    // MATH 162
+      at(2026, 11, 3, 8, 18),                            // half an hour before leaving home (8:48)
+      at(2026, 11, 3, 8, 30),                            // half an hour before MATH 162
+      at(2026, 11, 3, 9, 0),
     ])
-    // A week of it: 6 classes x start and end, 7 midnights, and now.
-    XCTAssertEqual(dates.count, 1 + 12 + 7)
+    // A week of it: 6 classes x (heads-up, start, end), a leave-by heads-up
+    // on each of 5 class days, 7 midnights, and now.
+    XCTAssertEqual(dates.count, 1 + 18 + 5 + 7)
     XCTAssertLessThanOrEqual(try XCTUnwrap(dates.last), at(2026, 11, 9, 7, 0))
   }
 
@@ -169,5 +175,65 @@ final class NextClassTests: XCTestCase {
     let packed = ScheduleSnapshot(v: 1, generatedAt: nil, term: fall, blocks: blocks, leaveBy: [:])
     let dates = NextClass.timelineDates(for: .ok(packed), from: at(2026, 11, 2, 7, 0), calendar: chicago)
     XCTAssertEqual(dates.count, NextClass.maxTimelineEntries)
+  }
+
+  // MARK: relevance (when a Smart Stack should bring the widget forward)
+
+  private func relevance(_ snapshot: ScheduleSnapshot, _ now: Date) -> Float {
+    NextClass.relevance(
+      for: NextClass.content(for: snapshot, at: now, calendar: chicago), at: now, calendar: chicago)
+  }
+
+  func testItAsksForTheTopHalfAnHourBeforeLeavingHomeAndBeforeEachClass() throws {
+    let snapshot = try fixture()
+    // Monday: leave by 10:15 for COMP 271 at 10:25; PHIL 130 at 2:00.
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 7, 0)), 0.3)    // a class later today
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 9, 44)), 0.3)
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 9, 45)), 1.0)   // 30 min before leaving home
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 10, 20)), 1.0)  // should have left: still urgent
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 10, 40)), 0.4)  // in class, next one hours away
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 12, 0)), 0.3)   // between classes
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 13, 30)), 1.0)  // 30 min before PHIL 130
+  }
+
+  func testNothingMoreTodayOrNothingToShowAsksForNothing() throws {
+    let snapshot = try fixture()
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 14, 30)), 0.4)  // in the last class of the day
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 2, 18, 0)), 0)     // next is tomorrow
+    XCTAssertEqual(relevance(snapshot, at(2026, 11, 7, 12, 0)), 0)     // weekend
+    XCTAssertEqual(relevance(snapshot, at(2027, 1, 5, 12, 0)), 0)      // term over
+    let now = at(2026, 11, 2, 9, 50)
+    XCTAssertEqual(NextClass.relevance(for: .signedOut, at: now, calendar: chicago), 0)
+    XCTAssertEqual(NextClass.relevance(for: .noTerm, at: now, calendar: chicago), 0)
+  }
+
+  func testATransferThatWillNotFitRaisesItWhileStillInClass() {
+    let fall = ScheduleSnapshot.Term(code: "1266", label: "Fall 2026", start: nil, end: nil)
+    func block(_ code: String, _ start: Int, _ end: Int, _ walk: ScheduleSnapshot.Walk?) -> ScheduleSnapshot.Block {
+      .init(weekday: 2, startMin: start, endMin: end, code: code, title: "", place: "", color: nil, walk: walk)
+    }
+    let tight = ScheduleSnapshot.Walk(min: 12, gapMin: 10, mode: "walk", status: "tight")
+    let fine = ScheduleSnapshot.Walk(min: 5, gapMin: 70, mode: "walk", status: "ok")
+    // 9:00-9:50, then 11:00 (an hour's gap), in class at 9:10: nothing pressing.
+    let easy = ScheduleSnapshot(v: 1, generatedAt: nil, term: fall,
+                                blocks: [block("A 1", 540, 590, nil), block("B 2", 660, 710, fine)], leaveBy: [:])
+    XCTAssertEqual(relevance(easy, at(2026, 11, 2, 9, 10)), 0.4)
+    // The same class, but the next one is 10 minutes after it and 12 minutes away.
+    let squeezed = ScheduleSnapshot(v: 1, generatedAt: nil, term: fall,
+                                    blocks: [block("A 1", 540, 590, nil), block("B 2", 600, 650, tight)], leaveBy: [:])
+    XCTAssertEqual(relevance(squeezed, at(2026, 11, 2, 9, 10)), 0.8)
+    XCTAssertEqual(relevance(squeezed, at(2026, 11, 2, 9, 35)), 1.0)   // within half an hour of it
+  }
+
+  func testEveryEntryOnTheTimelineHasAScoreBetweenNoneAndFull() throws {
+    let snapshot = try fixture()
+    var sawFull = false
+    for date in NextClass.timelineDates(for: .ok(snapshot), from: at(2026, 11, 2, 7, 0), calendar: chicago) {
+      let score = relevance(snapshot, date)
+      XCTAssertTrue((0...1).contains(score))
+      if score == 1.0 { sawFull = true }
+    }
+    // The heads-up entries exist so that the score can rise before a class.
+    XCTAssertTrue(sawFull)
   }
 }

@@ -33,7 +33,7 @@ Backend infrastructure is built and working. UI is next.
 
 ## Home Screen widget (iOS)
 
-A "Next Class" widget for the Home Screen and Lock Screen: the next class, where it is, when to leave, and how far it is from the class before it (with a warning when the gap is too short). Tapping it opens that day's map in the app, where every class has walking directions. It works from a small snapshot of the schedule that the app writes to storage the two share, so it keeps counting down without the app running.
+A "Next Class" widget for the Home Screen and Lock Screen: the next class, where it is, when to leave, and how far it is from the class before it (with a warning when the gap is too short). Tapping it opens that day's map in the app, where every class has walking directions. In a Smart Stack it comes to the front by itself half an hour before it is time to leave or a class starts. It works from a small snapshot of the schedule that the app writes to storage the two share, so it keeps counting down without the app running.
 
 | Piece | Where | Language |
 |---|---|---|

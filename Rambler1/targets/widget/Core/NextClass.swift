@@ -51,6 +51,9 @@ enum NextClass {
   /// How far ahead the timeline is laid out before WidgetKit asks again.
   static let timelineDays = 7
   static let maxTimelineEntries = 120
+  /// How long before it is time to act (leave home, or a class starting)
+  /// the widget asks for the top of a Smart Stack.
+  static let headsUpMinutes = 30
 
   // MARK: dates
 
@@ -141,8 +144,9 @@ enum NextClass {
 
   // MARK: timeline
 
-  /// The moments the widget's face changes, starting with `now`: every class
-  /// start and end, and every midnight ("Tomorrow" becomes "Today"), for the
+  /// The moments the widget's face or its relevance changes, starting with
+  /// `now`: every class start and end, half an hour before each start and
+  /// each leave-by, and every midnight ("Tomorrow" becomes "Today"), for the
   /// next `timelineDays` days. With no classes to count down to there is
   /// nothing to change, so the answer is just `now`.
   static func timelineDates(for read: SnapshotRead, from now: Date, calendar: Calendar) -> [Date] {
@@ -155,6 +159,15 @@ enum NextClass {
     for occurrence in occurrences(in: snapshot, from: now, days: timelineDays + 1, calendar: calendar) {
       moments.insert(occurrence.start)
       moments.insert(occurrence.end)
+      // The face is the same half an hour before a class, but how much the
+      // widget matters is not (see relevance): an entry there lets a Smart
+      // Stack bring it forward in time.
+      for target in [occurrence.leaveBy, occurrence.start] {
+        if let target = target,
+           let headsUp = calendar.date(byAdding: .minute, value: -headsUpMinutes, to: target) {
+          moments.insert(headsUp)
+        }
+      }
     }
     let today = calendar.startOfDay(for: now)
     for offset in 1...timelineDays {
@@ -162,5 +175,37 @@ enum NextClass {
     }
     let upcoming = moments.filter { $0 > now && $0 <= horizon }.sorted()
     return Array(([now] + upcoming).prefix(maxTimelineEntries))
+  }
+
+  // MARK: relevance
+
+  /// How much the widget deserves the top of a Smart Stack at this moment,
+  /// from 0 (leave it where it is) to 1 (now is when it is needed).
+  ///
+  /// iOS rotates a Smart Stack toward the widget with the highest score, so
+  /// the scale is about one question: is there something to act on soon?
+  ///   1.0  within half an hour of leaving home or of a class starting
+  ///   0.8  in a class whose next transfer will not fit (a tight walk, or
+  ///        the other campus)
+  ///   0.4  in a class
+  ///   0.3  another class later today
+  ///   0    nothing more today, or nothing to show
+  static func relevance(for content: WidgetContent, at now: Date, calendar: Calendar) -> Float {
+    guard case .schedule(let schedule) = content else { return 0 }
+    var score: Float = 0
+    if let next = schedule.next, calendar.isDate(next.start, inSameDayAs: now) {
+      // The moment to act: leaving home while that is still ahead,
+      // otherwise the class itself.
+      var target = next.start
+      if let leaveBy = next.leaveBy, leaveBy > now { target = leaveBy }
+      let minutes = target.timeIntervalSince(now) / 60
+      score = minutes <= Double(headsUpMinutes) ? 1.0 : 0.3
+      if schedule.current != nil, let walk = next.block.walk,
+         walk.status == "tight" || walk.status == "impossible" {
+        score = max(score, 0.8)
+      }
+    }
+    if schedule.current != nil { score = max(score, 0.4) }
+    return score
   }
 }

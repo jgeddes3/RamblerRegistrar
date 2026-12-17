@@ -210,3 +210,10 @@ test('what the native side decodes is what registration-activity.js sends', () =
   const rowFields = [...swift.match(/struct Row: Decodable \{([\s\S]*?)\}/)[1].matchAll(/let (\w+):/g)].map((m) => m[1]).sort();
   expect(rowFields).toEqual(Object.keys(payload.rows[0]).sort());
 });
+
+// ---- the Smart Stack ----------------------------------------------------------------
+test('every Next Class entry tells iOS how much it matters, from the tested score', () => {
+  const widget = read('targets/widget/NextClassWidget.swift');
+  expect(widget).toContain('var relevance: TimelineEntryRelevance?');
+  expect(widget).toContain('score: NextClass.relevance(for: content, at: date, calendar: calendar)');
+});

@@ -577,3 +577,64 @@ describe('formatMinutes', () => {
     expect(formatMinutes(input)).toBe(expected);
   });
 });
+
+// --- sections with no meeting time ---------------------------------------------
+describe('generateSchedules and sections with no meeting time', () => {
+  // A high-school section (800, no days, no room) used to win: it never
+  // clashes and scoreSchedule takes nothing off for it.
+  const timed = () => sec('BIOL', '102', '001', 'MoWeFr', '8:15AM', '9:05AM');
+  const untimed = (extra = {}) => sec('BIOL', '102', '800', 'TBA', '', '', { building: 'TBA', ...extra });
+
+  test('a course with a timed section is not given one without a meeting time', () => {
+    const { candidates } = generateSchedules({
+      courseGroups: [{ code: 'BIOL 102', sections: [untimed(), timed()] }],
+      walkMinutes: noWalk,
+    });
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].sections[0].section_number).toBe('001');
+  });
+
+  test('a course whose sections all lack a meeting time still gets one', () => {
+    const { candidates } = generateSchedules({
+      courseGroups: [{ code: 'BIOL 396', sections: [sec('BIOL', '396', '15E', 'TBA', '', '', { building: 'TBA' })] }],
+      walkMinutes: noWalk,
+    });
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].sections[0].section_number).toBe('15E');
+  });
+
+  test('a student who wants online classes keeps online sections with no set time', () => {
+    const online = sec('BIOL', '102', '201', 'TBA', '', '', { building: 'Online' });
+    const run = (modality) => generateSchedules({
+      courseGroups: [{ code: 'BIOL 102', sections: [timed(), online, untimed()] }],
+      walkMinutes: noWalk,
+      schedulingPrefs: { modality },
+    }).candidates.map((c) => c.sections[0].section_number);
+    expect(run('online')).toEqual(['201', '001']); // the online one first, the high-school one never
+    expect(run('mix').sort()).toEqual(['001', '201']);
+    expect(run('in-person')).toEqual(['001']);
+    expect(run('none')).toEqual(['001']);
+  });
+
+  test('when no timed section fits, an untimed one is allowed and the notes say so', () => {
+    const locked = sec('CHEM', '102', '001', 'MoWeFr', '8:15AM', '9:05AM');
+    const { candidates, notes } = generateSchedules({
+      courseGroups: [{ code: 'BIOL 102', sections: [timed(), untimed()] }],
+      lockedSections: [locked],
+      walkMinutes: noWalk,
+    });
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].sections.map((s) => s.section_number)).toEqual(['001', '800']);
+    expect(notes.join(' ')).toMatch(/sections with no meeting time were allowed/);
+  });
+
+  test('the online preference reads the room, not only the saved mode', () => {
+    // Every section used to be saved as "In Person", online rooms included.
+    const inRoom = sec('COMP', '170', '001', 'Mo', '9:00AM', '9:50AM', { instruction_mode: 'In Person' });
+    const online = sec('MATH', '131', '001', 'Tu', '9:00AM', '9:50AM', { instruction_mode: 'In Person', building: 'Online', room: 'Online' });
+    const hybrid = sec('PHIL', '130', '001', 'We', '9:00AM', '9:50AM', { instruction_mode: 'Hybrid' });
+    const { delta, reasons } = personalizationAdjust([inRoom, online, hybrid], { modality: 'online' });
+    expect(delta).toBe(PERSONAL_WEIGHTS.MODALITY_MATCH + PERSONAL_WEIGHTS.MODALITY_MISS);
+    expect(reasons).toEqual(['1 online section', '1 in-person section']);
+  });
+});

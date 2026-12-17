@@ -1,0 +1,22 @@
+// rambler-android — the app's Android-only native code: the registration-day
+// countdown notification and the Quick Settings tile. A local Expo module,
+// autolinked from ./modules like rambler-widget-bridge is on iOS.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.johngeddes.ramblerregistrar'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.rambler"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  implementation 'androidx.core:core-ktx:1.13.1'
+}

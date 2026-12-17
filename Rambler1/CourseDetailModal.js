@@ -20,6 +20,8 @@ import ErrorState from './components/ErrorState';
 import { seatAge, newestReadAt } from './seat-age';
 import { useToast, ToastHost } from './components/ui/Toast';
 import showAlert from './alert';
+import { addWarning, hasSchedulingPrefs } from './add-check';
+import { useTermSchedule } from './use-term-schedule';
 import { useRegistrationTerm, resolveRegistrationTerm } from './term';
 import { slopTo } from './components/ui/hitSlop';
 
@@ -91,7 +93,27 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
     else showAlert('Save failed', 'Could not update your plan. Please try again.');
   };
 
-  const addSecToSchedule = async (sec) => {
+  // What is on the schedule for the term this adds to (read only while the
+  // pop-up is showing): "On schedule" in the button's place, and the check
+  // before an add (add-check.js).
+  const mySchedule = useTermSchedule(signedIn ? user.uid : null, TERM.code, { enabled: !!visible && !onRemove });
+
+  // Asks first when the class meets at the same time as one already on the
+  // schedule, or is full, closed or wait-listed.
+  const addSecToSchedule = (sec) => {
+    if (!signedIn || actionBusy) return;
+    const warning = addWarning(sec, mySchedule.sections, `${course.code} Sec ${sec.section_number}`);
+    if (!warning) {
+      doAddSec(sec);
+      return;
+    }
+    showAlert(warning.title, warning.message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: warning.confirm, onPress: () => doAddSec(sec) },
+    ]);
+  };
+
+  const doAddSec = async (sec) => {
     if (!signedIn || actionBusy) return;
     setActionBusy(true);
     const res = await addSectionToSchedule(user.uid, TERM.code, sec.class_number);
@@ -147,22 +169,30 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
       if (prefs.campus === 'wtc' && isWTC) score += 1;
     }
 
-    // Open seats bonus
+    // How well it matches what the student told us, before the open-seat
+    // bonus: "Recommended for you" goes by this alone.
+    const match = score;
+
+    // Open seats bonus (ordering only)
     const hasEnroll = sec.enrollment_cap > 0;
     const statusText = (sec.status || '').toLowerCase();
     if (hasEnroll && sec.enrollment_total < sec.enrollment_cap) score += 1;
     else if (!hasEnroll && !statusText.includes('closed')) score += 1;
 
-    return score;
+    return { score, match };
   };
 
   // Sort and tag sections
-  const sortedSections = singleSection ? [singleSection] : [...sections].map(sec => ({
-    ...sec,
-    _prefScore: scoreSection(sec),
-  })).sort((a, b) => b._prefScore - a._prefScore);
+  const sortedSections = singleSection ? [singleSection] : [...sections].map(sec => {
+    const { score, match } = scoreSection(sec);
+    return { ...sec, _prefScore: score, _prefMatch: match };
+  }).sort((a, b) => b._prefScore - a._prefScore);
 
-  const topScore = sortedSections.length > 0 ? sortedSections[0]._prefScore : 0;
+  // The best match to the student's own preferences, when they have set any.
+  // With none set nothing is "recommended for you": it used to land on every
+  // open section.
+  const prefsSet = hasSchedulingPrefs(prefs);
+  const topMatch = sortedSections.reduce((best, sec) => Math.max(best, sec._prefMatch || 0), 0);
   // Seat-count age for the list header; rows whose own count is older say so.
   const newestRead = newestReadAt(sortedSections);
   const listAge = seatAge(newestRead);
@@ -411,7 +441,8 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
                 }
 
                 const prof = sec.instructor ? profRatings[sec.instructor] : null;
-                const isRecommended = !singleSection && sec._prefScore > 0 && sec._prefScore >= topScore && topScore > 0;
+                const isRecommended = !singleSection && prefsSet && topMatch > 0 && sec._prefMatch >= topMatch;
+                const onSchedule = mySchedule.ids.has(String(sec.class_number));
                 // Bell only for sections explicitly not open (Closed / Wait List).
                 const canBellWatch = isClosed || isWaitList;
                 const isWatched = watchedSet.has(String(sec.class_number));
@@ -500,7 +531,16 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
                     {/* Quick add to the registration-term schedule (F-P3).
                         Hidden when opened FROM the schedule (onRemove) — the
                         section is already there; adding only alerts. */}
-                    {signedIn && !onRemove ? (
+                    {signedIn && !onRemove && onSchedule ? (
+                      <View
+                        style={s.onScheduleRow}
+                        accessible
+                        accessibilityLabel={`Section ${sec.section_number} is on your ${TERM.label} schedule`}
+                      >
+                        <Ionicons name="checkmark-circle" size={16} color={OK.fg} />
+                        <Text style={s.onScheduleText}>On your {TERM.label} schedule</Text>
+                      </View>
+                    ) : signedIn && !onRemove ? (
                       <TouchableOpacity
                         style={s.schedAddBtn}
                         onPress={() => addSecToSchedule(sec)}
@@ -813,6 +853,8 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
+  onScheduleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8, minHeight: 28 },
+  onScheduleText: { fontSize: 14, fontWeight: '600', color: OK.fg },
   // The number LOCUS asks for, beside the section it belongs to.
   classNumber: { fontFamily: FONT, fontSize: 15, color: STONE },
   sectionNum: {

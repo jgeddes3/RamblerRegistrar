@@ -203,3 +203,33 @@ test('signing out takes the countdown down', async () => {
   await waitFor(() => expect(mockCountdown).toHaveBeenCalledTimes(1));
   expect(mockCountdown.mock.calls[0][0]).toBeNull();
 });
+
+// ---- the tester's switch (test builds only) ---------------------------------------
+test('a pretend window (test builds) replaces the real one for the widget and countdown', async () => {
+  const { __setTestToolsForTests, setPretendWindowIn } = require('../test-tools');
+  __setTestToolsForTests({ enabled: true });
+  try {
+    const view = await render(<RegistrationWidgetGate />);
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+    await act(async () => { setPretendWindowIn(123); });
+    await view.rerender(<RegistrationWidgetGate />);
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(2)); // it resyncs by itself
+    await lastCall().load();
+    const { window } = mockLoadPlan.mock.calls[mockLoadPlan.mock.calls.length - 1][0];
+    expect(window.source).toBe('yours');
+    expect(window.opensAt.getTime() - Date.now()).toBeGreaterThan(120 * 60000);
+    expect(window.opensAt.getTime() - Date.now()).toBeLessThan(124 * 60000);
+  } finally {
+    __setTestToolsForTests({ enabled: false });
+  }
+});
+
+test('with test tools off the window is always the real one', async () => {
+  const { __setTestToolsForTests } = require('../test-tools');
+  __setTestToolsForTests({ enabled: false, windowAt: Date.now() + 600000 });
+  await render(<RegistrationWidgetGate />);
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+  await lastCall().load();
+  const { window, termCode } = mockLoadPlan.mock.calls[0][0];
+  if (termCode === '1276') expect(window.opensAt.getTime()).toBe(new Date(2027, 3, 14, 10).getTime());
+});

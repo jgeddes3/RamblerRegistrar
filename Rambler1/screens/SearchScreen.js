@@ -17,6 +17,8 @@ import CourseDetailModal from '../CourseDetailModal';
 import Skeleton from '../components/Skeleton';
 import ErrorState from '../components/ErrorState';
 import { seatAge } from '../seat-age';
+import { addWarning } from '../add-check';
+import { useTermSchedule } from '../use-term-schedule';
 import { useRegistrationTerm, resolveRegistrationTerm } from '../term';
 import { STONE, WARN, FONT, FONT_SEMI, MAROON, DANGER, PARCHMENT, OK } from '../theme';
 import { slopTo } from '../components/ui/hitSlop';
@@ -118,8 +120,9 @@ export const FilterChips = ({ filters, onFilterChange }) => (
 // =============================================================================
 
 // onAdd (signed-in only): the "+" that puts this section on the schedule
-// without opening two modals first.
-const SectionRow = ({ section, onPress, onAdd, courseCode }) => {
+// without opening two modals first. onSchedule: it is there already, so the
+// "+" gives way to saying so.
+const SectionRow = ({ section, onPress, onAdd, courseCode, onSchedule }) => {
   const hasEnrollment = section.enrollment_cap > 0;
   const statusText = (section.status || '').toLowerCase();
   const isClosed = statusText.includes('closed');
@@ -146,7 +149,16 @@ const SectionRow = ({ section, onPress, onAdd, courseCode }) => {
           <View style={[s.badge, badgeStyle]}>
             <Text style={s.badgeText}>{badgeLabel}</Text>
           </View>
-          {onAdd ? (
+          {onSchedule ? (
+            <View
+              style={s.onSchedule}
+              accessible
+              accessibilityLabel={`${courseCode} Sec ${section.section_number} is on your schedule`}
+            >
+              <Ionicons name="checkmark-circle" size={16} color={OK.fg} />
+              <Text style={s.onScheduleText}>On schedule</Text>
+            </View>
+          ) : onAdd ? (
             <TouchableOpacity
               onPress={onAdd}
               hitSlop={slopTo(28)}
@@ -200,7 +212,7 @@ function getFillFlag(fillStats) {
   return null;
 }
 
-const CourseCard = ({ course, sections, sectionsLoading, sectionsFailed, filters, onCoursePress, onSectionPress, onRetrySections, onAddSection }) => {
+const CourseCard = ({ course, sections, sectionsLoading, sectionsFailed, filters, onCoursePress, onSectionPress, onRetrySections, onAddSection, scheduleIds }) => {
   const TERM = useRegistrationTerm();
   const [expanded, setExpanded] = useState(false);
   // Filter sections by active filters
@@ -279,6 +291,7 @@ const CourseCard = ({ course, sections, sectionsLoading, sectionsFailed, filters
                 courseCode={course.code}
                 onPress={() => onSectionPress(sec, course)}
                 onAdd={onAddSection ? () => onAddSection(sec, course) : undefined}
+                onSchedule={!!scheduleIds && scheduleIds.has(String(sec.class_number))}
               />
             ))}
             {filteredSections.length > SECTIONS_SHOWN ? (
@@ -573,13 +586,35 @@ const SearchScreen = ({ route }) => {
   // "+" on a section row: straight onto the registration-term schedule, with
   // a toast to undo it. A second tap while one add is in flight is ignored.
   const addingRef = useRef(new Set());
-  const quickAdd = async (sec, course) => {
+  // What is on the schedule for the term Search adds to: marks rows "On
+  // schedule" and lets an add be checked against the classes beside it.
+  const mySchedule = useTermSchedule(signedIn ? user.uid : null, TERM.code);
+  const myScheduleRef = useRef(mySchedule);
+  myScheduleRef.current = mySchedule;
+
+  // The "+": asks first when the class meets at the same time as one already
+  // on the schedule, or is full, closed or wait-listed (add-check.js).
+  const quickAdd = (sec, course) => {
     const classNumber = String(sec.class_number);
     if (!signedIn || addingRef.current.has(classNumber)) return;
+    const code = course.code || `${sec.subject} ${sec.catalog_number}`;
+    const warning = addWarning(sec, myScheduleRef.current.sections, `${code} Sec ${sec.section_number}`);
+    if (!warning) {
+      doQuickAdd(sec, code);
+      return;
+    }
+    showAlert(warning.title, warning.message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: warning.confirm, onPress: () => doQuickAdd(sec, code) },
+    ]);
+  };
+
+  const doQuickAdd = async (sec, code) => {
+    const classNumber = String(sec.class_number);
+    if (addingRef.current.has(classNumber)) return;
     addingRef.current.add(classNumber);
     rememberQuery();
     const termCode = termCodeRef.current;
-    const code = course.code || `${sec.subject} ${sec.catalog_number}`;
     const res = await addSectionToSchedule(user.uid, termCode, classNumber);
     addingRef.current.delete(classNumber);
     if (res?.added) {
@@ -754,6 +789,7 @@ const SearchScreen = ({ route }) => {
               onSectionPress={handleSectionPress}
               onRetrySections={retrySections}
               onAddSection={signedIn ? quickAdd : undefined}
+              scheduleIds={mySchedule.ids}
             />
           )}
           ListHeaderComponent={
@@ -948,6 +984,9 @@ const s = StyleSheet.create({
   },
   sectionTopRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  // In the "+"'s place once the section is on the schedule.
+  onSchedule: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 },
+  onScheduleText: { fontSize: 13, fontWeight: '600', color: OK.fg },
   sectionNum: {
     fontFamily: FONT_SEMI,
     fontSize: 14,

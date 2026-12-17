@@ -7,7 +7,7 @@ import {
   fetchBuildings,
 } from './firestore-data';
 import { sectionCampusOf } from './commute-utils';
-import { sectionsFor, hiddenSummary } from './section-place';
+import { sectionsFor, hiddenSummary, whereLine, requirementsLine } from './section-place';
 import { useStudentKind } from './student-kind';
 import { getInstructorRating, noRatingCopy, ratingsAttribution } from './ratings';
 import { FONT_ITALIC, STONE, WARN, FONT_SEMI, FONT, FONT_MED, MAROON, DANGER, OK, MAROON_WASH, SURFACE } from './theme';
@@ -518,14 +518,26 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
 
                     {/* Location — room strings often embed the building name
                         ("Dumbach Hall-Room 227"), so don't print it twice. */}
-                    {(sec.building || sec.room) ? (
+                    {whereLine(sec) ? (
                       <View style={s.infoRow}>
                         <Ionicons name="location-outline" size={14} color="#8A8177" style={s.infoIconGlyph} />
-                        <Text style={s.infoText}>
-                          {sec.room && sec.building && sec.room.toLowerCase().includes(sec.building.toLowerCase())
-                            ? sec.room
-                            : [sec.building, sec.room].filter(Boolean).join(' ')}
-                        </Text>
+                        <Text style={s.infoText}>{whereLine(sec)}</Text>
+                      </View>
+                    ) : null}
+
+                    {/* Who may enroll (LOCUS "Enrollment Requirements") and the
+                        section's class notes. The list keeps notes short; the
+                        single-section view shows them whole. */}
+                    {requirementsLine(sec) ? (
+                      <View style={[s.infoRow, s.infoRowTop]}>
+                        <Ionicons name="lock-closed-outline" size={14} color={STONE} style={s.infoIconGlyph} />
+                        <Text style={s.infoText}>{requirementsLine(sec)}</Text>
+                      </View>
+                    ) : null}
+                    {sec.notes ? (
+                      <View style={[s.infoRow, s.infoRowTop]}>
+                        <Ionicons name="document-text-outline" size={14} color={STONE} style={s.infoIconGlyph} />
+                        <Text style={s.infoText} numberOfLines={singleSection ? undefined : 3}>{sec.notes}</Text>
                       </View>
                     ) : null}
 
@@ -1004,6 +1016,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 6,
   },
+  infoRowTop: { alignItems: 'flex-start' }, // text that can wrap: glyph stays on the first line
   infoIcon: {
     fontSize: 14,
     width: 24,

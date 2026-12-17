@@ -11,8 +11,9 @@
 //   - sections of the School of Continuing & Professional Studies (adults)
 //
 // Each answer comes from what LOCUS says about the section when the scraper
-// saved it (campus code, "Restricted to" line), and otherwise from the marks
-// those sections carry in older data: the section number and the room.
+// saved it (campus code, the "Enrollment Requirements" line), and otherwise
+// from the marks those sections carry in older data: the section number and
+// the room.
 
 const text = (v) => (v == null ? '' : String(v)).trim();
 const firstLine = (v) => text(v).split('\n')[0].trim();
@@ -53,7 +54,7 @@ export const STUDENT_KINDS = ['chicago', 'rome', 'adult', 'dual-credit'];
  */
 export function sectionAudience(section) {
   if (!section) return null;
-  const restriction = text(section.restriction);
+  const restriction = text(section.requirements);
   const campus = text(section.campus).toUpperCase();
   const number = text(section.section_number).toUpperCase();
 
@@ -90,6 +91,63 @@ export function sectionPlace(section) {
   if (CAMPUS_PLACE[campus]) return CAMPUS_PLACE[campus];
   if (/^off campus\b/i.test(building)) return 'off-campus';
   return null;
+}
+
+// The room as LOCUS gives it. Room strings often embed the building name
+// ("Dumbach Hall - Room 227"), so it is not printed twice.
+function roomText(section) {
+  const room = text(section.room);
+  const building = text(section.building);
+  if (room && building && room.toLowerCase().includes(building.toLowerCase())) return room;
+  return [building, room].filter(Boolean).join(' ');
+}
+const NOT_SET = /^(tba|to be announced)$/i;
+const OFF = /^off campus$/i;
+
+/**
+ * Where the section meets, for the location line of a section row. A section
+ * on a Chicago campus reads as its room, as before. One that meets elsewhere
+ * leads with the place, so "TBA" is not all a Rome section says:
+ *   'Rome Center, JFRC Main - Sala 2' | 'Rome Center' | 'Online' |
+ *   'Maywood campus, MNSON - Room 2512A' | 'Off campus' |
+ *   the high school's name, or 'Partner high school'
+ * '' when there is nothing to show.
+ */
+export function whereLine(section) {
+  if (!section) return '';
+  const base = roomText(section);
+  const named = base && !NOT_SET.test(base) ? base : '';
+  const location = text(section.location);
+  switch (sectionPlace(section)) {
+    case 'rome': return named ? `Rome Center, ${named}` : 'Rome Center';
+    case 'high-school': return location && !OFF.test(location) ? location : 'Partner high school';
+    case 'online': return 'Online';
+    case 'maywood': return named ? `Maywood campus, ${named}` : 'Maywood campus';
+    case 'cuneo': return named ? `Cuneo Mansion, ${named}` : 'Cuneo Mansion, Vernon Hills';
+    case 'woodstock': return named ? `Woodstock campus, ${named}` : 'Woodstock campus';
+    case 'abroad': return location || 'Study abroad';
+    case 'off-campus': {
+      const detail = [named, location].find((v) => v && !OFF.test(v));
+      return detail ? `Off campus, ${detail}` : 'Off campus';
+    }
+    default: return base;
+  }
+}
+
+const GROUP_REQUIREMENT = {
+  rome: 'Restricted to Rome Center students',
+  'dual-credit': 'Restricted to dual-credit high school students',
+  adult: 'Restricted to School of Continuing and Professional Studies students',
+};
+
+/**
+ * Who may enroll, for class details: LOCUS's "Enrollment Requirements" line
+ * when the scraper saved it, else the restriction the section's group implies,
+ * else ''.
+ */
+export function requirementsLine(section) {
+  if (!section) return '';
+  return text(section.requirements) || GROUP_REQUIREMENT[sectionAudience(section)] || '';
 }
 
 /** A short label for a section that is not on a Chicago campus, else ''. */

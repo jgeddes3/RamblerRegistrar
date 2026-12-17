@@ -143,6 +143,12 @@ function mapSection(docId, d) {
     status: d.status ?? '',
     start_date: d.startDate ?? '',
     end_date: d.endDate ?? '',
+    // Where it meets and who may enroll, as LOCUS states them (section-place.js).
+    // Absent on docs synced before the backend recorded them.
+    campus: d.campus ?? '', // LOCUS campus code: LSC, WTC, ROME, ONLN, LUMC, OFF
+    location: d.location ?? '', // e.g. "Rome Center Campus", a high school's name
+    requirements: d.requirements ?? '', // "Restricted to Rome Center students"
+    notes: d.notes ?? '', // LOCUS class notes
     // 30-point enrollment time series written by firestore-sync
     // ([{date,total,cap,waitlist?}]) — waitlist absent on older points.
     recent_history: Array.isArray(d.recentHistory) ? d.recentHistory : [],

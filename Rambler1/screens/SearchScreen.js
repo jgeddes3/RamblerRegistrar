@@ -22,7 +22,7 @@ import { useTermSchedule } from '../use-term-schedule';
 import { useRegistrationTerm, resolveRegistrationTerm } from '../term';
 import { STONE, WARN, FONT, FONT_SEMI, MAROON, DANGER, PARCHMENT, OK } from '../theme';
 import { slopTo } from '../components/ui/hitSlop';
-import { sectionsFor, hiddenSummary } from '../section-place';
+import { sectionsFor, hiddenSummary, whereLine } from '../section-place';
 import { useStudentKind } from '../student-kind';
 import Tappable from '../components/ui/Tappable';
 
@@ -180,14 +180,7 @@ const SectionRow = ({ section, onPress, onAdd, courseCode, onSchedule }) => {
       ) : null}
       <View style={s.sectionMeta}>
         {section.instructor ? <Text style={s.sectionInstructor}>{section.instructor}</Text> : null}
-        {section.building || section.room ? (
-          <Text style={s.sectionRoom}>
-            {section.room && section.building &&
-              section.room.toLowerCase().includes(section.building.toLowerCase())
-              ? section.room
-              : [section.building, section.room].filter(Boolean).join(' ')}
-          </Text>
-        ) : null}
+        {whereLine(section) ? <Text style={s.sectionRoom}>{whereLine(section)}</Text> : null}
       </View>
       {/* The spots badge is only as good as its last read: flag old ones. */}
       {hasEnrollment && seatAge(section.enrollment_read_at)?.stale ? (

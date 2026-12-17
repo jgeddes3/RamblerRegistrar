@@ -83,6 +83,9 @@ function clean(obj) {
 const CLEARABLE_FIELDS = [
   'instructorName', 'instructorId', 'meetingDays', 'meetingTimeStart',
   'meetingTimeEnd', 'room', 'building',
+  // Where it meets, who may take it and when it runs: a section whose
+  // restriction or note was lifted must lose it in the app too.
+  'campus', 'location', 'requirements', 'notes', 'startDate', 'endDate',
 ];
 
 // Build one section's Firestore payload plus the clearable fields that are
@@ -108,6 +111,14 @@ function sectionDoc(s) {
       ...(s.enrollment_read_at ? { readAt: s.enrollment_read_at } : {}),
     },
     instructionMode: s.instruction_mode, component: s.component, status: s.status || 'active',
+    // LOCUS campus code, the detail page's location, "Enrollment
+    // Requirements" and class notes: the app labels where a section meets and
+    // hides sections reserved for Rome Center, dual-credit or adult-program
+    // students by these.
+    campus: s.campus, location: s.location, requirements: s.requirements, notes: s.notes,
+    // The section's own first and last day (a Rome term and an eight-week
+    // session do not run on the term's dates). The app's calendar uses them.
+    startDate: s.start_date, endDate: s.end_date,
   });
   const clearFields = CLEARABLE_FIELDS.filter((f) => !(f in payload));
   return { payload, clearFields };

@@ -62,6 +62,30 @@ function parseEnrollmentFields(raw) {
   };
 }
 
+// Section number and component out of a results row's class name:
+// "001-LEC\nRegular" -> 001 / LEC. Rome Center sections are lettered
+// ("A03-LEC"); the letter is part of the number LOCUS shows, and without it a
+// Rome section reads like a Chicago one.
+function parseClassName(text) {
+  const m = String(text || '').match(/([A-Za-z]?\d+\w*)-(\w+)/);
+  return { section_number: m ? m[1] : '', component: m ? m[2] : '' };
+}
+
+// Where a section meets and who may take it, from its detail page: the page
+// the enrollment numbers come from. raw holds each field's text, or null when
+// the element is absent. On a detail page an absent "Enrollment Requirements"
+// or "Class Notes" means the section has none, so those come back as '' (and
+// clear what was saved before). Campus, location and mode are left out when
+// absent, so the caller keeps what it already has.
+function parseDetailFields(raw) {
+  const clean = (text) => (text === null || text === undefined ? '' : String(text).replace(/\s+/g, ' ').trim());
+  const out = { requirements: clean(raw.requirements), notes: clean(raw.notes) };
+  if (clean(raw.campus)) out.campus = clean(raw.campus).toUpperCase();
+  if (clean(raw.location)) out.location = clean(raw.location);
+  if (clean(raw.mode)) out.instruction_mode = clean(raw.mode);
+  return out;
+}
+
 // Close the page and browser without ever waiting forever. A Chrome that hangs
 // on close() used to leave scrape()/pollWatches() pending, which kept
 // scrapeInProgress/pollInProgress set in server.js and silently skipped every
@@ -287,13 +311,14 @@ class LocusPuppeteerScraper {
           const dayTime = document.getElementById(`MTG_DAYTIME$${i}`);
           const roomEl = document.getElementById(`MTG_ROOM$${i}`);
           const datesEl = document.getElementById(`MTG_TOPIC$${i}`);
-          const campusEl = document.getElementById(`CAMPUS$${i}`);
+          // LOCUS renamed the Campus column's cell; the old id is kept as a
+          // fallback in case it comes back.
+          const campusEl = document.getElementById(`LU_DER_CLSRCH_CAMPUS$${i}`)
+            || document.getElementById(`CAMPUS$${i}`);
 
-          // Parse section info from MTG_CLASSNAME: "001-LEC\nRegular"
+          // MTG_CLASSNAME: "001-LEC\nRegular". Parsed after the page hands
+          // it back (parseClassName).
           const classNameText = className ? className.textContent.trim() : '';
-          const sectionMatch = classNameText.match(/(\d+\w*)-(\w+)/);
-          const sectionNumber = sectionMatch ? sectionMatch[1] : '';
-          const component = sectionMatch ? sectionMatch[2] : '';
 
           // Get status from icon alt text (Open, Closed, Wait List)
           const statusContainer = document.getElementById(`win0divDERIVED_CLSRCH_SSR_STATUS_LONG$${i}`);
@@ -309,14 +334,13 @@ class LocusPuppeteerScraper {
             subject: subj,
             heading: groupHeading,
             class_number: classNbr ? classNbr.textContent.trim() : '',
-            section_number: sectionNumber,
-            component: component,
+            class_name: classNameText,
             days_times: dayTime ? dayTime.textContent.trim() : '',
             instructor: instrEl.textContent.trim(),
             room: roomEl ? roomEl.textContent.trim() : '',
             dates: datesEl ? datesEl.textContent.trim() : '',
+            // LOCUS campus code: LSC, WTC, ROME, ONLN, LUMC, OFF, ...
             campus: campusText,
-            instruction_mode: campusText === 'ONLN' ? 'Online' : 'In Person',
             status: status,
           });
         });
@@ -328,8 +352,14 @@ class LocusPuppeteerScraper {
     }, subject, COURSE_HEADING.source);
 
     // Post-process: course number and title, days/times and room/building
-    const finalSections = sections.map(({ heading, ...s }) => ({
+    // instruction_mode: the detail page states it ("In person", "Online",
+    // "Hybrid"). From the results list only the online campus is certain; any
+    // other section's mode is left for the detail read, and the database keeps
+    // its last known mode when that read fails.
+    const finalSections = sections.map(({ heading, class_name, ...s }) => ({
       ...s,
+      ...parseClassName(class_name),
+      ...(s.campus === 'ONLN' ? { instruction_mode: 'Online' } : {}),
       ...parseCourseHeading(heading),
       meeting_days: s.days_times ? s.days_times.replace(/\s*\d+.*/, '') : '',
       meeting_time_start: (s.days_times && s.days_times.match(/(\d+:\d+[AP]M)/)) ? s.days_times.match(/(\d+:\d+[AP]M)/)[1] : '',
@@ -419,12 +449,21 @@ class LocusPuppeteerScraper {
           total: text('SSR_CLS_DTL_WRK_ENRL_TOT'),
           waitCap: text('SSR_CLS_DTL_WRK_WAIT_CAP'),
           waitTotal: text('SSR_CLS_DTL_WRK_WAIT_TOT'),
+          // Where it meets and who may take it (parseDetailFields).
+          campus: text('SSR_CLS_DTL_WRK_CAMPUS'),
+          location: text('CAMPUS_LOC_VW_DESCR'),
+          mode: text('INSTRUCT_MODE_DESCR'),
+          requirements: text('SSR_CLS_DTL_WRK_SSR_REQUISITE_LONG'),
+          notes: text('DERIVED_CLSRCH_SSR_CLASSNOTE_LONG') ?? text('win0divDERIVED_CLSRCH_SSR_CLASSNOTE_LONG'),
         };
       });
       const enrollment = parseEnrollmentFields(raw);
       if (enrollment) {
         // Stamped at the read, not at the end-of-subject save.
         Object.assign(section, enrollment, { enrollment_read_at: new Date().toISOString() });
+        // The enrollment fields being there means this is the detail page, so
+        // its other fields can be trusted too.
+        Object.assign(section, parseDetailFields(raw));
       }
 
       // Click "Return to Search Results"
@@ -805,4 +844,4 @@ if (require.main === module) {
 
 module.exports = { scrape, defaultScrapeTerm, LocusPuppeteerScraper, SUBJECTS, TERM_CODES, parseEnrollmentFields, closeBrowserBounded,
   enrollmentRowIndex, sameClassNumber, freshEnrollmentClassNumbers, MAX_RESEARCHES_PER_SUBJECT,
-  parseCourseHeading, lacksCourseNumbers };
+  parseCourseHeading, lacksCourseNumbers, parseClassName, parseDetailFields };

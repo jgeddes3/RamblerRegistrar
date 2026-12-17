@@ -19,6 +19,8 @@ const full = {
   meeting_days: 'MoWe', meeting_time_start: '10:00AM', meeting_time_end: '10:50AM',
   room: 'Cuneo 101', building: 'Cuneo', enrollment_cap: 30, enrollment_total: 20,
   instruction_mode: 'In Person', component: 'LEC', status: 'Open',
+  campus: 'LSC', location: 'Lake Shore Campus', requirements: 'Restricted to Psychology majors',
+  notes: 'Bring a calculator.', start_date: '08/24/2026', end_date: '12/05/2026',
 };
 
 test('a section that has all its fields clears nothing', () => {

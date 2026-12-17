@@ -78,6 +78,14 @@
           "calendarPermission": "Rambler Registrar adds your classes to your calendar and keeps them up to date when your schedule changes.",
           "remindersPermission": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Rambler Registrar uses the camera to read your class schedule or enrollment dates from a photo of LOCUS. The photo is read on this phone and is not uploaded or kept.",
+          "photosPermission": "Rambler Registrar reads your class schedule or enrollment dates from a screenshot you choose. The picture is read on this phone and is not uploaded or kept.",
+          "microphonePermission": false
+        }
       ]
     ],
     "ios": {

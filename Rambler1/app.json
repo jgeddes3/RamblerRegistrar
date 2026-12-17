@@ -23,7 +23,22 @@
           "defaultChannel": "seat-alerts"
         }
       ],
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      [
+        "expo-quick-actions",
+        {
+          "androidIcons": {
+            "shortcut_schedule": {
+              "foregroundImage": "./assets/shortcuts/schedule.png",
+              "backgroundColor": "#A30046"
+            },
+            "shortcut_search": {
+              "foregroundImage": "./assets/shortcuts/search.png",
+              "backgroundColor": "#A30046"
+            }
+          }
+        }
+      ]
     ],
     "ios": {
       "supportsTablet": true,

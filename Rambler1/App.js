@@ -16,6 +16,7 @@ import DeviceScheduleGate from './components/DeviceScheduleGate';
 import RegistrationWidgetGate from './components/RegistrationWidgetGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
 import WidgetLinkGate from './components/WidgetLinkGate';
+import ShortcutGate, { startAppShortcuts } from './components/ShortcutGate';
 import DayMapScreen from './screens/DayMapScreen';
 import { AppProvider, useAppContext } from './AppContext';
 import { saveUserProfile } from './firestore-data';
@@ -64,6 +65,8 @@ SplashScreen.preventAutoHideAsync();
 setupNotificationHandler();
 // The buttons under a seat alert (same contract: no-op on web, never throws).
 setupSeatAlertCategory();
+// The shortcuts under the app icon (same contract; components/ShortcutGate.js).
+startAppShortcuts();
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -174,6 +177,7 @@ const MainTabs = () => {
       <PendingSaveBanner />
       <SeatAlertBanner />
       <WidgetLinkGate />
+      <ShortcutGate />
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,

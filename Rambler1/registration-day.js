@@ -8,11 +8,11 @@
 // around it: whether it is time to show anything, the order to register in,
 // and the words.
 //
-// The order is the point. A student has a few minutes and a list; the classes
-// most likely to be gone go first:
-//   1. likely full by their window, then tight (planning-insights.windowFillRisk)
-//   2. inside the same risk, the section with the fewest seats left
-//   3. classes with no fill history, then likely open ones, last.
+// The list and its order are NOT decided here: they come from
+// registration-plan.js (classesToRegister), the one place every surface takes
+// "your registration list" from, so the notification, the iOS widget and the
+// app agree. This file adds what a notification needs on top: seats left, and
+// sentences.
 
 export const SHOW_FROM_HOURS = 24; // start showing a day ahead
 export const KEEP_AFTER_HOURS = 3; // and keep it up while they are registering
@@ -55,37 +55,15 @@ export function seatText(c) {
   return `${left} ${left === 1 ? 'seat' : 'seats'}`;
 }
 
-const RISK_RANK = { full: 0, tight: 1 }; // then no history (2), then open (3)
-const riskRank = (c) => {
-  const level = c.risk && c.risk.level;
-  if (level in RISK_RANK) return RISK_RANK[level];
-  return level === 'open' ? 3 : 2;
-};
-// Unknown seat counts sort after known ones inside a risk level.
-const seatRank = (c) => {
-  const left = seatsLeft(c);
-  return left == null ? Number.MAX_SAFE_INTEGER : left;
-};
-
 /**
- * The order to register in: most at risk first.
- * classes: [{ code, sectionNumber?, risk?: { level }, enrollmentCap?,
- *             enrollmentTotal?, status? }]
- * Returns a new array; the input is not changed.
+ * One class as a line: 'COMP 271 #4127: 3 seats'. The class number is what
+ * LOCUS asks for, so it is on the line when there is one. Seats are left off
+ * when they are not known: 'COMP 271 #4127', or just 'COMP 271'.
  */
-export function registrationOrder(classes) {
-  return [...(Array.isArray(classes) ? classes : [])].sort(
-    (a, b) =>
-      riskRank(a) - riskRank(b) ||
-      seatRank(a) - seatRank(b) ||
-      String(a.code).localeCompare(String(b.code))
-  );
-}
-
-/** 'COMP 271: 3 seats' / 'COMP 271: Full' / 'COMP 271' when nothing is known. */
 export function classLine(c) {
+  const name = c.classNumber ? `${c.code} #${c.classNumber}` : String(c.code);
   const seats = seatText(c);
-  return seats ? `${c.code}: ${seats}` : String(c.code);
+  return seats ? `${name}: ${seats}` : name;
 }
 
 const clock = (d) => {
@@ -100,7 +78,11 @@ const clock = (d) => {
  * @param {object} p
  * @param {Date} p.opensAt the student's window (registration-window.js)
  * @param {string} p.termLabel 'Fall 2027'
- * @param {Array} p.classes see registrationOrder
+ * @param {Array} p.classes registration-plan.classesToRegister's list, already
+ *   in the order to register, each optionally with enrollmentCap,
+ *   enrollmentTotal and status (the section's seats)
+ * @param {Array} [p.watching] sections on the watch list that are not on the
+ *   schedule, same shape; listed after the classes
  * @param {Date|null} [p.seatsAsOf] when the seat counts were read
  * @param {Date} [p.now]
  * @param {boolean} [p.ahead] prepare the summary before the last day starts
@@ -113,15 +95,18 @@ const clock = (d) => {
  *   order to register; body is the same thing as one sentence, for a
  *   collapsed notification.
  */
-export function registrationDaySummary({ opensAt, termLabel, classes, seatsAsOf, now = new Date(), ahead = false } = {}) {
+export function registrationDaySummary({
+  opensAt, termLabel, classes, watching, seatsAsOf, now = new Date(), ahead = false,
+} = {}) {
   let phase = registrationDayPhase(opensAt, now);
   // ahead: the caller is preparing what to show once the last day begins
   // (to hand to an alarm), so "too early" is written as "soon".
   if (ahead && phase === 'early') phase = 'soon';
   if (phase !== 'soon' && phase !== 'open') return null;
 
-  const ordered = registrationOrder(classes);
-  const lines = ordered.map(classLine);
+  const ordered = Array.isArray(classes) ? classes : [];
+  const watched = Array.isArray(watching) ? watching : [];
+  const lines = [...ordered.map(classLine), ...watched.map((c) => `Watching ${classLine(c)}`)];
   const term = termLabel ? `${termLabel} registration` : 'Registration';
   const titleWhenOpen = `${term} is open for you`;
   const title = phase === 'open' ? titleWhenOpen : `${term} opens at ${clock(opensAt)}`;
@@ -131,11 +116,16 @@ export function registrationDaySummary({ opensAt, termLabel, classes, seatsAsOf,
     body = 'Add classes to your schedule in the app to see them here.';
   } else {
     const first = `Register ${ordered[0].code} first`;
-    const rest = lines.slice(0, 4).join(', ');
-    const more = lines.length > 4 ? `, and ${lines.length - 4} more` : '';
-    body = `${first}. ${rest}${more}.`;
+    const shown = ordered.slice(0, 4).map((c) => {
+      const seats = seatText(c);
+      return seats ? `${c.code}: ${seats}` : String(c.code);
+    });
+    const more = ordered.length > 4 ? `, and ${ordered.length - 4} more` : '';
+    body = `${first}. ${shown.join(', ')}${more}.`;
   }
-  if (isDate(seatsAsOf) && ordered.some((c) => seatText(c))) body += ` Seats as of ${clock(seatsAsOf)}.`;
+  if (isDate(seatsAsOf) && [...ordered, ...watched].some((c) => seatText(c))) {
+    body += ` Seats as of ${clock(seatsAsOf)}.`;
+  }
 
   return {
     phase,

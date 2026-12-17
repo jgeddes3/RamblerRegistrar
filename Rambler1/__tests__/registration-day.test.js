@@ -1,13 +1,15 @@
 import {
-  registrationDayPhase, registrationOrder, seatText, classLine, registrationDaySummary,
+  registrationDayPhase, seatText, classLine, registrationDaySummary,
   SHOW_FROM_HOURS, KEEP_AFTER_HOURS,
 } from '../registration-day';
 
 const at = (y, m, d, hh = 0, mm = 0) => new Date(y, m - 1, d, hh, mm);
 const OPENS = at(2027, 4, 14, 16, 0); // Wed Apr 14, 2027 at 4:00 PM
 
-const cls = (code, level, total, cap = 30, over = {}) => ({
-  code, risk: level ? { level } : null, enrollmentTotal: total, enrollmentCap: cap, status: 'Open', ...over,
+// A class as registration-plan.classesToRegister lists it, with seats added.
+const cls = (code, classNumber, total, cap = 30, over = {}) => ({
+  code, title: '', section: '001', classNumber, risk: null,
+  enrollmentTotal: total, enrollmentCap: cap, status: 'Open', ...over,
 });
 
 describe('registrationDayPhase', () => {
@@ -30,63 +32,40 @@ describe('registrationDayPhase', () => {
 
 describe('seatText', () => {
   it('says how many seats are left', () => {
-    expect(seatText(cls('A 1', null, 27))).toBe('3 seats');
-    expect(seatText(cls('A 1', null, 29))).toBe('1 seat');
-    expect(seatText(cls('A 1', null, 30))).toBe('Full');
-    expect(seatText(cls('A 1', null, 34))).toBe('Full'); // over-enrolled is still full
+    expect(seatText(cls('A 1', '1', 27))).toBe('3 seats');
+    expect(seatText(cls('A 1', '1', 29))).toBe('1 seat');
+    expect(seatText(cls('A 1', '1', 30))).toBe('Full');
+    expect(seatText(cls('A 1', '1', 34))).toBe('Full'); // over-enrolled is still full
   });
 
   it('falls back to what LOCUS says when there are no counts', () => {
-    expect(seatText(cls('A 1', null, 0, 0))).toBe('Open');
-    expect(seatText(cls('A 1', null, 0, 0, { status: 'Closed' }))).toBe('Closed');
-    expect(seatText(cls('A 1', null, 5, 30, { status: 'Wait List' }))).toBe('Wait list');
-    expect(seatText(cls('A 1', null, 0, 0, { status: '' }))).toBe('');
+    expect(seatText(cls('A 1', '1', 0, 0))).toBe('Open');
+    expect(seatText(cls('A 1', '1', 0, 0, { status: 'Closed' }))).toBe('Closed');
+    expect(seatText(cls('A 1', '1', 5, 30, { status: 'Wait List' }))).toBe('Wait list');
+    expect(seatText(cls('A 1', '1', 0, 0, { status: '' }))).toBe('');
+    expect(seatText({ code: 'A 1' })).toBe(''); // seats never read
     expect(seatText(null)).toBe('');
   });
 });
 
-describe('registrationOrder', () => {
-  it('puts the classes most likely to be gone first', () => {
-    const order = registrationOrder([
-      cls('OPEN 100', 'open', 5),
-      cls('TIGHT 200', 'tight', 20),
-      cls('NONE 300', null, 28),
-      cls('FULL 400', 'full', 10),
-    ]).map((c) => c.code);
-    expect(order).toEqual(['FULL 400', 'TIGHT 200', 'NONE 300', 'OPEN 100']);
-  });
-
-  it('inside one risk level, fewest seats left first, unknown counts last', () => {
-    const order = registrationOrder([
-      cls('B 2', 'full', 10),
-      cls('A 1', 'full', 28),
-      cls('C 3', 'full', 0, 0),
-      cls('D 4', 'full', 28),
-    ]).map((c) => c.code);
-    expect(order).toEqual(['A 1', 'D 4', 'B 2', 'C 3']);
-  });
-
-  it('does not change the list it was given', () => {
-    const input = [cls('Z 9', 'open', 1), cls('A 1', 'full', 1)];
-    registrationOrder(input);
-    expect(input.map((c) => c.code)).toEqual(['Z 9', 'A 1']);
-    expect(registrationOrder(null)).toEqual([]);
-  });
-});
-
 describe('classLine', () => {
-  it('pairs the class with its seats, or stands alone when nothing is known', () => {
-    expect(classLine(cls('COMP 271', 'full', 27))).toBe('COMP 271: 3 seats');
-    expect(classLine(cls('COMP 271', 'full', 30))).toBe('COMP 271: Full');
-    expect(classLine({ code: 'COMP 271' })).toBe('COMP 271');
+  it('gives the class number LOCUS asks for, then the seats', () => {
+    expect(classLine(cls('COMP 271', '4127', 27))).toBe('COMP 271 #4127: 3 seats');
+    expect(classLine(cls('COMP 271', '4127', 30))).toBe('COMP 271 #4127: Full');
+  });
+
+  it('leaves out what is not known', () => {
+    expect(classLine({ code: 'COMP 271', classNumber: '4127' })).toBe('COMP 271 #4127');
+    expect(classLine({ code: 'COMP 271', classNumber: '' })).toBe('COMP 271'); // from the plan: no section yet
   });
 });
 
 describe('registrationDaySummary', () => {
+  // Already in the order to register (registration-plan.js decides it).
   const classes = [
-    cls('HIST 101', 'open', 5),
-    cls('COMP 271', 'full', 27),
-    cls('PHIL 181', 'tight', 12),
+    cls('COMP 271', '4127', 27, 30, { risk: 'full' }),
+    cls('PHIL 181', '5310', 12, 30, { risk: 'tight' }),
+    cls('HIST 101', '2203', 5),
   ];
 
   it('the day before: when it opens and what to register first', () => {
@@ -99,9 +78,27 @@ describe('registrationDaySummary', () => {
       title: 'Fall 2027 registration opens at 4:00 PM',
       titleWhenOpen: 'Fall 2027 registration is open for you',
       body: 'Register COMP 271 first. COMP 271: 3 seats, PHIL 181: 18 seats, HIST 101: 25 seats. Seats as of 9:30 AM.',
-      lines: ['COMP 271: 3 seats', 'PHIL 181: 18 seats', 'HIST 101: 25 seats'],
+      lines: ['COMP 271 #4127: 3 seats', 'PHIL 181 #5310: 18 seats', 'HIST 101 #2203: 25 seats'],
       firstCode: 'COMP 271',
     });
+  });
+
+  it('keeps the order it is given', () => {
+    const s = registrationDaySummary({
+      opensAt: OPENS, classes: [classes[2], classes[0]], now: at(2027, 4, 14, 12),
+    });
+    expect(s.firstCode).toBe('HIST 101');
+    expect(s.lines).toEqual(['HIST 101 #2203: 25 seats', 'COMP 271 #4127: 3 seats']);
+  });
+
+  it('lists watched sections that are not on the schedule after the classes', () => {
+    const s = registrationDaySummary({
+      opensAt: OPENS, termLabel: 'Fall 2027', classes: [classes[0]],
+      watching: [cls('MATH 162', '6001', 30, 30, { status: 'Closed' })],
+      seatsAsOf: at(2027, 4, 14, 9, 30), now: at(2027, 4, 14, 9, 31),
+    });
+    expect(s.lines).toEqual(['COMP 271 #4127: 3 seats', 'Watching MATH 162 #6001: Full']);
+    expect(s.body).toBe('Register COMP 271 first. COMP 271: 3 seats. Seats as of 9:30 AM.');
   });
 
   it('once it has opened, says so', () => {
@@ -112,11 +109,18 @@ describe('registrationDaySummary', () => {
   });
 
   it('a long schedule names the first four and counts the rest', () => {
-    const many = ['A 1', 'B 2', 'C 3', 'D 4', 'E 5', 'F 6'].map((code) => ({ code }));
+    const many = ['A 1', 'B 2', 'C 3', 'D 4', 'E 5', 'F 6'].map((code) => ({ code, classNumber: '' }));
     const s = registrationDaySummary({ opensAt: OPENS, classes: many, now: at(2027, 4, 14, 12) });
     expect(s.title).toBe('Registration opens at 4:00 PM');
     expect(s.body).toBe('Register A 1 first. A 1, B 2, C 3, D 4, and 2 more.');
     expect(s.lines).toHaveLength(6);
+  });
+
+  it('says nothing about seats when none were read', () => {
+    const noSeats = classes.map(({ enrollmentCap, enrollmentTotal, status, ...rest }) => rest);
+    const s = registrationDaySummary({ opensAt: OPENS, classes: noSeats, seatsAsOf: null, now: at(2027, 4, 14, 12) });
+    expect(s.body).toBe('Register COMP 271 first. COMP 271, PHIL 181, HIST 101.');
+    expect(s.lines[0]).toBe('COMP 271 #4127');
   });
 
   it('with nothing on the schedule, says what to do', () => {
@@ -132,7 +136,6 @@ describe('registrationDaySummary', () => {
     const s = registrationDaySummary({ opensAt: OPENS, termLabel: 'Fall 2027', classes, now, ahead: true });
     expect(s.phase).toBe('soon');
     expect(s.title).toBe('Fall 2027 registration opens at 4:00 PM');
-    // Still nothing once it is over.
     expect(registrationDaySummary({ opensAt: OPENS, classes, now: at(2027, 4, 14, 20), ahead: true })).toBeNull();
   });
 

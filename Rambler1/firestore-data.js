@@ -695,6 +695,11 @@ export const saveUserProfile = async (uid, profileData, _authToken, options) => 
     // provided as a non-empty string so merge:true leaves stored tokens alone.
     if (typeof data.expoPushToken === 'string' && data.expoPushToken) {
       payload.expoPushToken = data.expoPushToken.slice(0, 300);
+    } else if (data.expoPushToken === null) {
+      // An explicit null takes the phone off the account: seat alerts are
+      // paused (seat-alerts-pause.js). The rules want a string when the key is
+      // present, so it is removed, not written as null.
+      payload.expoPushToken = deleteField();
     }
     // selectedFocusId: optional string (rules: optStr <=120 — a string when
     // present, so clearing must REMOVE the key via deleteField(), not write

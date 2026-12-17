@@ -6,9 +6,13 @@ import {
   addCourseToPlan, removeCourseFromPlan, addSectionToSchedule, removeSectionFromSchedule, PLAN_TERM_CAP,
 } from './firestore-data';
 import { getInstructorRating, noRatingCopy, ratingsAttribution } from './ratings';
-import { FONT_ITALIC, STONE, WARN, FONT_SEMI, FONT, FONT_MED, MAROON, DANGER, OK, MAROON_WASH } from './theme';
+import { FONT_ITALIC, STONE, WARN, FONT_SEMI, FONT, FONT_MED, MAROON, DANGER, OK, MAROON_WASH, SURFACE } from './theme';
 import { useAppContext } from './AppContext';
-import { fillWarning } from './planning-insights';
+import { fillWarning, windowFillRisk, fillStatsFromRow } from './planning-insights';
+import { useRegistrationWindow } from './registration-window-store';
+import { registrationTermLabel } from './registration-window';
+import { WindowRiskBanner } from './components/WindowRisk';
+import BackupsPanel from './components/BackupsPanel';
 import { planSemesters } from './plan-utils';
 import TrendChart from './components/TrendChart';
 import FeedbackModal from './components/FeedbackModal';
@@ -59,6 +63,11 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
   const [actionBusy, setActionBusy] = useState(false);
   // Report-a-problem (#17): pre-tagged with this course's code.
   const [feedbackVisible, setFeedbackVisible] = useState(false);
+  // "See backups" for a class that may be full by the student's window, and
+  // the backup course opened from that list (its own nested pop-up).
+  const [backupsVisible, setBackupsVisible] = useState(false);
+  const [backupCourse, setBackupCourse] = useState(null);
+  const { window: regWindow } = useRegistrationWindow();
   const toast = useToast();
 
   const addToPlan = async (termCode, label) => {
@@ -240,6 +249,12 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
     { isHonors, isAthlete }
   );
 
+  // The specific version of that warning: this course's fill history against
+  // the day and time this student's own window opens. When it has something
+  // to say it replaces the general notice above.
+  const windowRisk = windowFillRisk(fillStatsFromRow(fillStats), regWindow);
+  const riskNeedsBackup = !!windowRisk && windowRisk.level !== 'open';
+
   const loadSections = async () => {
     setSectionsLoading(true);
     setSectionsFailed(false);
@@ -284,8 +299,20 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
             </TouchableOpacity>
           </View>
 
-          {/* Fill-speed warning (empirical, last registration term) */}
-          {fillNotice ? (
+          {/* Fill history against this student's registration window */}
+          {windowRisk ? (
+            <WindowRiskBanner risk={windowRisk} termLabel={registrationTermLabel(regWindow.termCode)}>
+              {riskNeedsBackup ? (
+                <TouchableOpacity
+                  style={s.backupsBtn}
+                  onPress={() => setBackupsVisible(true)}
+                  accessibilityRole="button"
+                >
+                  <Text style={s.backupsBtnText}>See backups</Text>
+                </TouchableOpacity>
+              ) : null}
+            </WindowRiskBanner>
+          ) : fillNotice ? (
             fillNotice.level === 'info' ? (
               <View style={s.fillInfoRow}>
                 <Ionicons name="flash-outline" size={13} color={STONE} />
@@ -591,6 +618,23 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
       />
 
       {/* Single section detail — opened by tapping a section card */}
+      {course && backupsVisible ? (
+        <BackupsPanel
+          visible={backupsVisible}
+          course={course}
+          sections={singleSection ? null : sections}
+          term={TERM}
+          onClose={() => setBackupsVisible(false)}
+          onOpenCourse={setBackupCourse}
+        />
+      ) : null}
+      {backupCourse ? (
+        <CourseDetailModal
+          visible
+          course={backupCourse}
+          onClose={() => setBackupCourse(null)}
+        />
+      ) : null}
       {selectedSection && (
         <CourseDetailModal
           visible={!!selectedSection}
@@ -677,6 +721,20 @@ const s = StyleSheet.create({
   },
   fillBannerTextHigh: { color: DANGER.fg },
   fillBannerTextWarn: { color: WARN.fg },
+  backupsBtn: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+    marginTop: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: MAROON,
+  },
+  backupsBtnText: {
+    fontFamily: FONT_SEMI,
+    fontSize: 16,
+    color: SURFACE,
+  },
   fillInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',

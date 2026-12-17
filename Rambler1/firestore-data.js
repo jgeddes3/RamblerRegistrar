@@ -413,6 +413,41 @@ export const getCourseSections = async (termCode, courseCode) => {
   }
 };
 
+// Sections this term for several courses at once, grouped by course code:
+// { 'COMP 271': [rows], ... } with an entry (possibly empty) for every code
+// asked for. Used to check a list of backup courses in one or two reads
+// instead of one query per course ('in' takes at most 30 values, so the codes
+// go in chunks). null = a read failed.
+export const getSectionsForCourses = async (termCode, courseCodes) => {
+  try {
+    const codes = [...new Set(
+      (Array.isArray(courseCodes) ? courseCodes : [])
+        .map((c) => String(c || '').trim().replace(/\s+/g, ' ').toUpperCase())
+        .filter((c) => c.split(' ').length === 2)
+    )];
+    const out = Object.fromEntries(codes.map((c) => [c, []]));
+    if (!termCode || codes.length === 0) return out;
+    const chunks = [];
+    for (let i = 0; i < codes.length; i += 30) chunks.push(codes.slice(i, i + 30));
+    const snaps = await Promise.all(
+      chunks.map((chunk) => getDocs(query(sectionsCol(termCode), where('courseCode', 'in', chunk))))
+    );
+    for (const snap of snaps) {
+      for (const d of snap.docs) {
+        const row = mapSection(d.id, d.data());
+        if (isRemovedSection(row)) continue;
+        const code = `${row.subject} ${row.catalog_number}`.toUpperCase();
+        if (out[code]) out[code].push(row);
+      }
+    }
+    for (const rows of Object.values(out)) rows.sort(bySectionNumber);
+    return out;
+  } catch (error) {
+    logError('getSectionsForCourses', error);
+    return null;
+  }
+};
+
 // Get all sections for a department in a term
 export const getDepartmentSections = async (termCode, subject) => {
   try {

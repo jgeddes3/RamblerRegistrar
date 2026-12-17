@@ -13,6 +13,10 @@
  *     remaining requirements (major, additional programs, incomplete core
  *     areas) each planned course would satisfy.
  *
+ *  3. windowFillRisk(fillStats, window) — the specific version of (1): the
+ *     date the course reached 90% full last time, against the day and time
+ *     this student's own window opens (registration-window.js).
+ *
  * HONESTY RULES baked into fillWarning:
  *  - 'steady' / 'open' / missing stats -> NO warning (null). Open courses are
  *    often freshman-reserved cores that fill at summer orientation; a scarcity
@@ -20,6 +24,9 @@
  *  - capChanged -> soften with an estimate disclaimer (seat counts moved >20%
  *    during the term, so fill speed is approximate).
  */
+
+import { registrationWeekStart, windowSlot } from './registration-window';
+import { termLabelFor } from './plan-utils';
 
 const DAY12_HIGH_TEXT =
   'Filled before sophomore registration opened last term. Have a backup plan.';
@@ -269,4 +276,127 @@ export function coverageSummaryLine({ coveredCount, plannedCount, neededPerSemes
     return `${base}. You need about ${neededPerSemester}/semester to stay on pace.`;
   }
   return `${base}.`;
+}
+
+// ---------------------------------------------------------------------------
+// Fill history against one student's registration window
+// ---------------------------------------------------------------------------
+
+// The seat scrape runs once a day at about 10 a.m., so "90% full on Apr 14"
+// means "90% full by 10 a.m. on Apr 14": it counts everyone who registered the
+// day before, and the first hour of that morning.
+const SNAPSHOT_HOUR = 10;
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const ymdToDate = (ymd) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+};
+const shortDate = (d) => `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+
+const RISK_LABELS = { full: 'Likely full', tight: 'Tight', open: 'Likely open' };
+const CAP_CHANGED_NOTE = ' Seat counts changed that term, so treat this as approximate.';
+
+/** firestore-data's snake_case fill_stats row -> the camelCase shape used here. */
+export function fillStatsFromRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  return {
+    termCode: row.term_code ?? null,
+    class: row.class ?? null,
+    daysTo90: row.days_to_90 ?? null,
+    dateAt90: row.date_at_90 ?? null,
+    finalPct: row.final_pct ?? null,
+    capChanged: row.cap_changed === true,
+  };
+}
+
+/**
+ * How likely is this course to be full by the time this student can register?
+ *
+ * Compares two things measured the same way, as time since the Monday of
+ * registration week: when the course reached 90% full in the term the history
+ * comes from, and when the student's window opens in the term they are
+ * registering for.
+ *
+ *   full   90% full before the student's slot would have opened
+ *   tight  reached 90% within a day after it
+ *   open   still under 90% a day later, or never reached 90%
+ *
+ * Returns null (say nothing) when there is no history, no window, the window
+ * has already opened (live seat counts are the truth then), the caller's term
+ * is not the window's term, or the course is class 'open' (often reserved
+ * seats that fill at summer orientation, so "likely open" would mislead).
+ *
+ * @param {object|null} fillStats camelCase: { termCode, class, dateAt90, finalPct, capChanged }
+ * @param {object|null} window resolveWindow() result
+ * @param {{ forTerm?: string }} [opts] the term of the schedule being shown
+ * @returns {{ level: 'full'|'tight'|'open', label: string, text: string }|null}
+ */
+export function windowFillRisk(fillStats, window, { forTerm } = {}) {
+  if (!fillStats || typeof fillStats !== 'object' || !window) return null;
+  if (window.hasOpened) return null;
+  if (forTerm != null && String(forTerm) !== String(window.termCode)) return null;
+
+  const cls = fillStats.class;
+  if (cls !== 'day1-2' && cls !== 'first-week' && cls !== 'steady') return null;
+
+  const historyWeek = registrationWeekStart(fillStats.termCode);
+  const slot = windowSlot(window.opensAt, window.termCode);
+  if (!historyWeek || !slot) return null;
+
+  const term = termLabelFor(String(fillStats.termCode));
+  const suffix = fillStats.capChanged === true ? CAP_CHANGED_NOTE : '';
+  const result = (level, sentence) => ({ level, label: RISK_LABELS[level], text: sentence + suffix });
+
+  const reachedOn = ymdToDate(fillStats.dateAt90);
+  if (!reachedOn) {
+    const pct = Number.isFinite(fillStats.finalPct) ? ` It ended ${Math.round(fillStats.finalPct)}% full.` : '';
+    return result('open', `In ${term} registration this never reached 90% full.${pct}`);
+  }
+
+  const monday = ymdToDate(historyWeek.date);
+  const reachedDay = Math.round((reachedOn - monday) / 86400000);
+  const reachedAt = reachedDay * 24 + SNAPSHOT_HOUR; // hours since Monday 00:00
+  const slotAt = slot.day * 24 + slot.hour;
+  const when = shortDate(reachedOn);
+
+  if (reachedAt <= slotAt) {
+    return result(
+      'full',
+      `In ${term} registration this was 90% full by the morning of ${when}, before your slot would have opened.`
+    );
+  }
+  if (reachedAt <= slotAt + 24) {
+    return result(
+      'tight',
+      `In ${term} registration this reached 90% full by the morning of ${when}, within a day of when your slot would have opened.`
+    );
+  }
+  return result(
+    'open',
+    `In ${term} registration this stayed under 90% full until ${when}, after your slot would have opened.`
+  );
+}
+
+/**
+ * Counts for a list of windowFillRisk results (nulls are classes with nothing
+ * to say; they still count toward the total).
+ */
+export function summarizeWindowRisk(risks) {
+  const list = Array.isArray(risks) ? risks : [];
+  const full = list.filter((r) => r && r.level === 'full').length;
+  const tight = list.filter((r) => r && r.level === 'tight').length;
+  return { total: list.length, atRisk: full + tight, full, tight };
+}
+
+/** "2 of 5 classes may be full by your window"; '' when none are at risk. */
+export function windowRiskLine({ total, atRisk } = {}) {
+  const n = Number.isFinite(atRisk) ? atRisk : 0;
+  const t = Number.isFinite(total) ? total : 0;
+  if (n <= 0 || t <= 0) return '';
+  if (t === 1) return 'Your class may be full by your window';
+  if (n === t) return `All ${t} classes may be full by your window`;
+  return `${n} of ${t} classes may be full by your window`;
 }

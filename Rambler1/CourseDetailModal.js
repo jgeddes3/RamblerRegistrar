@@ -7,6 +7,8 @@ import {
   fetchBuildings,
 } from './firestore-data';
 import { sectionCampusOf } from './commute-utils';
+import { sectionsFor, hiddenSummary } from './section-place';
+import { useStudentKind } from './student-kind';
 import { getInstructorRating, noRatingCopy, ratingsAttribution } from './ratings';
 import { FONT_ITALIC, STONE, WARN, FONT_SEMI, FONT, FONT_MED, MAROON, DANGER, OK, MAROON_WASH, SURFACE } from './theme';
 import { useAppContext } from './AppContext';
@@ -187,8 +189,14 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
     return { score, match };
   };
 
+  // The list holds only sections this student may register for: Rome Center,
+  // high-school and adult-program sections are reserved for those students.
+  // A single section opened from the schedule is always shown.
+  const kind = useStudentKind(TERM.code);
+  const hidden = singleSection ? { total: 0, text: '' } : hiddenSummary(sections, kind);
+
   // Sort and tag sections
-  const sortedSections = singleSection ? [singleSection] : [...sections].map(sec => {
+  const sortedSections = singleSection ? [singleSection] : sectionsFor(sections, kind).map(sec => {
     const { score, match } = scoreSection(sec);
     return { ...sec, _prefScore: score, _prefMatch: match };
   }).sort((a, b) => b._prefScore - a._prefScore);
@@ -648,10 +656,17 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
               />
             ) : (
               <View style={s.empty}>
-                <Text style={s.emptyTitle}>No sections found</Text>
-                <Text style={s.emptyHint}>This course may not be offered in {TERM.label}</Text>
+                <Text style={s.emptyTitle}>{hidden.total > 0 ? 'No sections you can take' : 'No sections found'}</Text>
+                {hidden.total > 0 ? null : (
+                  <Text style={s.emptyHint}>This course may not be offered in {TERM.label}</Text>
+                )}
               </View>
             )}
+            {!sectionsLoading && hidden.total > 0 ? (
+              <Text style={s.hiddenNote}>
+                {hidden.text} To see them, change "Which classes I can take" in Profile.
+              </Text>
+            ) : null}
             {/* Attribution — once per modal, only when a rating rendered */}
             {displaySections.some((sec) => sec.instructor && profRatings[sec.instructor]?.rating) ? (
               <Text style={s.ratingsAttribution}>{ratingsAttribution()}</Text>
@@ -830,6 +845,7 @@ const s = StyleSheet.create({
     marginBottom: 10,
   },
   // Seat-count age + "confirm in LOCUS" (sans: it carries a time).
+  hiddenNote: { fontSize: 13, color: STONE, marginTop: 12, lineHeight: 18 },
   seatNote: { fontSize: 13, color: STONE, marginTop: -4, marginBottom: 10, lineHeight: 18 },
   seatNoteStale: { color: WARN.fg },
   staleSeats: { fontSize: 13, color: WARN.fg, marginTop: 2, marginLeft: 22 },

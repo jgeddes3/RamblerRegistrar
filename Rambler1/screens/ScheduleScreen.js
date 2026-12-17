@@ -38,6 +38,8 @@ import ScheduleGrid from '../components/ScheduleGrid';
 import ErrorState from '../components/ErrorState';
 import RegisterInLocus from '../components/RegisterInLocus';
 import GenerateScheduleModal from '../components/GenerateScheduleModal';
+import { sectionsFor, hiddenSummary } from '../section-place';
+import { useStudentKind } from '../student-kind';
 import ScheduleMapModal from '../components/ScheduleMapModal';
 import CourseDetailModal from '../CourseDetailModal';
 import showAlert from '../alert';
@@ -257,6 +259,9 @@ const ScheduleScreen = () => {
   const [viewTermCode, setViewTermCode] = useState(null);
   const termOptions = useMemo(() => scheduleTermOptions(registrationTerm), [registrationTerm]);
   const TERM = termOptions.find((t) => t.code === viewTermCode) || registrationTerm;
+  // Which sections this student may register for (Chicago, Rome or the adult
+  // program): Add a class and the generator offer only those.
+  const studentKind = useStudentKind(TERM.code);
 
   const [loading, setLoading] = useState(true);
   const [sections, setSections] = useState([]);        // legacy section rows on the schedule
@@ -312,6 +317,8 @@ const ScheduleScreen = () => {
   const [pickedCourse, setPickedCourse] = useState(null); // {code, name}
   const [courseSections, setCourseSections] = useState(null);
   const [courseSectionsLoading, setCourseSectionsLoading] = useState(false);
+  const shownCourseSections = useMemo(() => sectionsFor(courseSections, studentKind), [courseSections, studentKind]);
+  const hiddenCourseSections = useMemo(() => hiddenSummary(courseSections, studentKind), [courseSections, studentKind]);
   // The picked course's sections could not be read (not "No sections").
   const [sectionsFailed, setSectionsFailed] = useState(false);
   const debounceRef = useRef(null);
@@ -1093,6 +1100,7 @@ const ScheduleScreen = () => {
 
       {/* ======================= GENERATE-SCHEDULE MODAL ======================== */}
       <GenerateScheduleModal
+        studentKind={studentKind}
         visible={genVisible}
         onClose={() => setGenVisible(false)}
         termCode={TERM.code}
@@ -1198,9 +1206,9 @@ const ScheduleScreen = () => {
               ) : null}
               {courseSectionsLoading ? (
                 <ActivityIndicator color={MAROON} style={{ marginTop: 24 }} />
-              ) : courseSections && courseSections.length > 0 ? (
+              ) : shownCourseSections.length > 0 ? (
                 <FlatList
-                  data={courseSections}
+                  data={shownCourseSections}
                   keyExtractor={(item) => String(item.class_number)}
                   renderItem={({ item }) => (
                     <ModalSectionRow
@@ -1214,6 +1222,9 @@ const ScheduleScreen = () => {
                       onToggleWatch={() => toggleWatch(item)}
                     />
                   )}
+                  ListFooterComponent={hiddenCourseSections.total > 0
+                    ? <Text style={s.hiddenNote}>{hiddenCourseSections.text}</Text>
+                    : null}
                   contentContainerStyle={{ paddingBottom: 30 }}
                 />
               ) : sectionsFailed ? (
@@ -1222,6 +1233,11 @@ const ScheduleScreen = () => {
                   message="Check your connection. This does not mean the course has no sections."
                   onRetry={() => pickCourse(pickedCourse)}
                 />
+              ) : hiddenCourseSections.total > 0 ? (
+                <>
+                  <Text style={s.noMatchText}>No sections you can take in {TERM.label}</Text>
+                  <Text style={s.hiddenNote}>{hiddenCourseSections.text}</Text>
+                </>
               ) : (
                 <Text style={s.noMatchText}>No sections for {TERM.label}</Text>
               )}
@@ -1478,6 +1494,13 @@ const s = StyleSheet.create({
   pickedName: {
     fontFamily: FONT, fontSize: 15, color: '#555',
     paddingHorizontal: 16, marginBottom: 6,
+  },
+  hiddenNote: {
+    fontSize: 12,
+    color: STONE,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 10,
   },
   noMatchText: {
     fontFamily: FONT, fontSize: 15, color: STONE,

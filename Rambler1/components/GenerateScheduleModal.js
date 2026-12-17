@@ -20,6 +20,7 @@ import ScheduleGrid from './ScheduleGrid';
 import showAlert from '../alert';
 import Tappable from './ui/Tappable';
 import WindowRiskList from './WindowRiskList';
+import { sectionsFor } from '../section-place';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 const MAX_COURSES = 8;
@@ -62,6 +63,7 @@ const GenerateScheduleModal = ({
   walkMinutes,
   schedulingPrefs = null, // quizResults.schedulingPrefs — personalizes ranking
   sectionCampus = null, // (section) => 'LSC' | 'WTC' | null
+  studentKind = 'chicago', // only sections this kind of student may take are used
   recommended = [], // [{code, name, isFocus}] quick-adds shown before any search
   onApply, // async (classNumbers: string[]) => boolean
 }) => {
@@ -144,10 +146,10 @@ const GenerateScheduleModal = ({
     setGenerating(true);
     try {
       const groups = await Promise.all(
-        picked.map(async (c) => ({
-          code: c.code,
-          sections: await getCourseSections(termCode, c.code), // null = the read failed
-        }))
+        picked.map(async (c) => {
+          const rows = await getCourseSections(termCode, c.code); // null = the read failed
+          return { code: c.code, sections: rows === null ? null : sectionsFor(rows, studentKind) };
+        })
       );
       // A course whose sections could not be read is not a course with no
       // sections. Building schedules without it would hand back options that

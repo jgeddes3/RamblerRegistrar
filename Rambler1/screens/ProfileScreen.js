@@ -28,6 +28,8 @@ import { slopTo } from '../components/ui/hitSlop';
 import { RegistrationWindowBlock, RegistrationWindowPanel } from '../components/RegistrationWindow';
 import { REGISTRATION_WINDOW_KEY } from '../registration-window-store';
 import { SEAT_ALERTS_PAUSED_KEY } from '../seat-alerts-pause';
+import { STUDENT_KIND_KEY } from '../student-kind';
+import StudentKindBlock from '../components/StudentKindBlock';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 
@@ -35,12 +37,12 @@ const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight ||
 // Search's recent searches, any signup details still waiting to save, the
 // campus events added to "my day", the leave-by reminders choice, the
 // registration time they entered, whether seat alerts are paused, the
-// walking times learned from Apple Maps, and the calendar choice (the
-// calendar itself stays on the phone: it is theirs).
+// walking times learned from Apple Maps, the calendar choice (the calendar
+// itself stays on the phone: it is theirs), and which classes they can take.
 const LOCAL_ACCOUNT_KEYS = [
   '@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY, LEAVE_BY_PREF_KEY,
   REGISTRATION_WINDOW_KEY, SEAT_ALERTS_PAUSED_KEY,
-  WALK_TIMES_KEY, CALENDAR_PREF_KEY,
+  WALK_TIMES_KEY, CALENDAR_PREF_KEY, STUDENT_KIND_KEY,
 ];
 const clearAccountLocalData = () => AsyncStorage.multiRemove(LOCAL_ACCOUNT_KEYS);
 
@@ -861,6 +863,11 @@ const ProfileScreen = ({ visible, onClose }) => {
             {/* When this student's registration window opens. Fill warnings
                 across the app are measured against this time. */}
             <RegistrationWindowBlock onEdit={() => setMode('registrationWindow')} />
+
+            {/* Chicago undergraduate, Rome Center for the term, or the adult
+                program: decides which sections Search and the schedule tools
+                offer. */}
+            <StudentKindBlock />
 
             {/* Privacy — the data-sale opt-out the Privacy Policy and Terms
                 describe. ON = excluded from every third-party sale/share

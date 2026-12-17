@@ -22,6 +22,8 @@ import { useTermSchedule } from '../use-term-schedule';
 import { useRegistrationTerm, resolveRegistrationTerm } from '../term';
 import { STONE, WARN, FONT, FONT_SEMI, MAROON, DANGER, PARCHMENT, OK } from '../theme';
 import { slopTo } from '../components/ui/hitSlop';
+import { sectionsFor, hiddenSummary } from '../section-place';
+import { useStudentKind } from '../student-kind';
 import Tappable from '../components/ui/Tappable';
 
 // =============================================================================
@@ -212,11 +214,15 @@ function getFillFlag(fillStats) {
   return null;
 }
 
-const CourseCard = ({ course, sections, sectionsLoading, sectionsFailed, filters, onCoursePress, onSectionPress, onRetrySections, onAddSection, scheduleIds }) => {
+const CourseCard = ({ course, sections, sectionsLoading, sectionsFailed, filters, onCoursePress, onSectionPress, onRetrySections, onAddSection, scheduleIds, kind }) => {
   const TERM = useRegistrationTerm();
   const [expanded, setExpanded] = useState(false);
+  // Only the sections this student may register for: Rome Center, high-school
+  // and adult-program sections are reserved for those students.
+  const mine = sectionsFor(sections, kind);
+  const hidden = hiddenSummary(sections, kind);
   // Filter sections by active filters
-  const filteredSections = (sections || []).filter(sec => {
+  const filteredSections = mine.filter(sec => {
     if (filters.openOnly) {
       const hasEnroll = sec.enrollment_cap > 0;
       const full = hasEnroll ? sec.enrollment_total >= sec.enrollment_cap : (sec.status || '').toLowerCase().includes('closed');
@@ -310,10 +316,15 @@ const CourseCard = ({ course, sections, sectionsLoading, sectionsFailed, filters
               </TouchableOpacity>
             ) : null}
           </>
-        ) : sections && sections.length > 0 ? (
+        ) : mine.length > 0 ? (
           <Text style={s.noMatchText}>No sections match current filters</Text>
+        ) : hidden.total > 0 ? (
+          <Text style={s.noMatchText}>No sections you can take in {TERM.label}</Text>
         ) : sections ? (
           <Text style={s.noMatchText}>No sections for {TERM.label}</Text>
+        ) : null}
+        {!sectionsLoading && !sectionsFailed && hidden.total > 0 ? (
+          <Text style={s.hiddenNote}>{hidden.text}</Text>
         ) : null}
       </View>
     </View>
@@ -373,6 +384,7 @@ const SearchScreen = ({ route }) => {
   const signedIn = !!user && !user.isAnonymous; // anonymous users have no schedule
   const toast = useToast();
   const TERM = useRegistrationTerm();
+  const kind = useStudentKind(TERM.code); // which sections this student may take
   // Callbacks read the term through a ref so a term correction never leaves
   // an old code captured in a memoized closure.
   const termCodeRef = useRef(TERM.code);
@@ -790,6 +802,7 @@ const SearchScreen = ({ route }) => {
               onRetrySections={retrySections}
               onAddSection={signedIn ? quickAdd : undefined}
               scheduleIds={mySchedule.ids}
+              kind={kind}
             />
           )}
           ListHeaderComponent={
@@ -961,6 +974,13 @@ const s = StyleSheet.create({
   },
   showAll: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   showAllText: { fontSize: 14, fontWeight: '600', color: MAROON },
+  hiddenNote: {
+    fontSize: 12,
+    color: STONE,
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
   noMatchText: {
     fontFamily: FONT,
     fontSize: 14,

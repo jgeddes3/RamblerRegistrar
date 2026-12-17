@@ -127,6 +127,37 @@ export function canTake(section, kind = 'chicago') {
   return audience === null;
 }
 
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const joinAnd = (items) => {
+  if (items.length <= 1) return items[0] || '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+};
+
+/**
+ * What was left out of a list for this kind of student, in words:
+ *   { total: 5, text: 'Not shown: 3 Rome Center sections and 2 high-school sections.' }
+ * total 0 and text '' when nothing was left out.
+ */
+export function hiddenSummary(sections, kind = 'chicago') {
+  const counts = { rome: 0, 'dual-credit': 0, adult: 0, open: 0 };
+  let total = 0;
+  for (const s of Array.isArray(sections) ? sections : []) {
+    if (!s || canTake(s, kind)) continue;
+    counts[sectionAudience(s) || 'open'] += 1;
+    total += 1;
+  }
+  if (!total) return { total: 0, text: '' };
+  const parts = [];
+  if (counts.rome) parts.push(plural(counts.rome, 'Rome Center section', 'Rome Center sections'));
+  if (counts['dual-credit']) parts.push(plural(counts['dual-credit'], 'high-school section', 'high-school sections'));
+  if (counts.adult) parts.push(plural(counts.adult, 'adult-program section', 'adult-program sections'));
+  if (counts.open) {
+    const where = kind === 'rome' ? 'outside the Rome Center' : 'outside your high school';
+    parts.push(plural(counts.open, `section ${where}`, `sections ${where}`));
+  }
+  return { total, text: `Not shown: ${joinAnd(parts)}.` };
+}
+
 /** The sections of `sections` a student of this kind may take, in order. */
 export function sectionsFor(sections, kind = 'chicago') {
   return (Array.isArray(sections) ? sections : []).filter((s) => s && canTake(s, kind));

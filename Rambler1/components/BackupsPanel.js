@@ -27,6 +27,8 @@ import { WindowRiskChip } from './WindowRisk';
 import ErrorState from './ErrorState';
 import { STONE, INK, HAIRLINE, SURFACE, PARCHMENT, FONT, FONT_SEMI, MAROON } from '../theme';
 import { slopTo } from './ui/hitSlop';
+import { sectionsFor } from '../section-place';
+import { useStudentKind } from '../student-kind';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 
@@ -59,7 +61,12 @@ export default function BackupsPanel({ visible, course, sections, term, onClose,
   // This course's sections, read here only when the caller did not pass them.
   const [ownSections, setOwnSections] = useState({ status: 'idle', rows: [] });
   const needOwnSections = !Array.isArray(sections);
-  const courseSections = needOwnSections ? ownSections.rows : sections;
+  // Only sections this student may register for can be a backup.
+  const kind = useStudentKind(term.code);
+  const courseSections = useMemo(
+    () => sectionsFor(needOwnSections ? ownSections.rows : sections, kind),
+    [needOwnSections, ownSections.rows, sections, kind]
+  );
 
   useEffect(() => {
     if (!visible || !code || !needOwnSections) return undefined;
@@ -150,11 +157,14 @@ export default function BackupsPanel({ visible, course, sections, term, onClose,
     setAltSections({ status: 'loading', byCode: {} });
     getSectionsForCourses(term.code, altCodes).then((byCode) => {
       if (cancelled) return;
-      setAltSections(byCode ? { status: 'ready', byCode } : { status: 'failed', byCode: {} });
+      if (!byCode) { setAltSections({ status: 'failed', byCode: {} }); return; }
+      const mine = {};
+      Object.keys(byCode).forEach((c) => { mine[c] = sectionsFor(byCode[c], kind); });
+      setAltSections({ status: 'ready', byCode: mine });
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, schedule.status, altKey, term.code, attempt]);
+  }, [visible, schedule.status, altKey, term.code, attempt, kind]);
 
   // Has the registrar posted this term's sections at all? Months before
   // registration the answer is no, and "no open section" would be noise: then

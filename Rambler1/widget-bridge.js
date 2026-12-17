@@ -19,10 +19,16 @@
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import { buildWidgetSnapshot, sameSnapshot } from './widget-snapshot';
+import { sameRegistrationSnapshot } from './registration-plan';
 
 export const APP_GROUP = 'group.com.johngeddes.ramblerregistrar';
 export const SNAPSHOT_KEY = 'nextClassSnapshot';
 export const WIDGET_KIND = 'NextClassWidget';
+// The registration widget's own snapshot (registration-plan.js) and kind.
+// The Swift module is the same one: it stores whatever string it is handed
+// under the key it is given.
+export const REGISTRATION_KEY = 'registrationSnapshot';
+export const REGISTRATION_WIDGET_KIND = 'RegistrationWidget';
 
 let _native; // undefined = not looked up yet, null = not in this build
 function native() {
@@ -48,31 +54,37 @@ function native() {
 // Whether this build can hand anything to a widget at all.
 export const widgetSupported = () => !!native();
 
-// Store the snapshot and redraw the widget. Resolves true when stored; false
-// when there is no widget here or the shared storage is missing (a build
-// without the App Group entitlement).
-export async function writeWidgetSnapshot(snapshot) {
+async function writeTo(key, kind, snapshot) {
   const mod = native();
   if (!mod || !snapshot) return false;
   try {
-    return (await mod.writeSnapshot(JSON.stringify(snapshot), APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND)) === true;
+    return (await mod.writeSnapshot(JSON.stringify(snapshot), APP_GROUP, key, kind)) === true;
   } catch (e) {
     console.log('[widget] snapshot not written:', e.message || String(e));
     return false;
   }
 }
 
-// Remove the snapshot and redraw: nobody is signed in.
-export async function clearWidgetSnapshot() {
+async function clearAt(key, kind) {
   const mod = native();
   if (!mod) return false;
   try {
-    return (await mod.clearSnapshot(APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND)) === true;
+    return (await mod.clearSnapshot(APP_GROUP, key, kind)) === true;
   } catch (e) {
     console.log('[widget] snapshot not cleared:', e.message || String(e));
     return false;
   }
 }
+
+// Store the snapshot and redraw the widget. Resolves true when stored; false
+// when there is no widget here or the shared storage is missing (a build
+// without the App Group entitlement).
+export const writeWidgetSnapshot = (snapshot) => writeTo(SNAPSHOT_KEY, WIDGET_KIND, snapshot);
+export const writeRegistrationSnapshot = (snapshot) => writeTo(REGISTRATION_KEY, REGISTRATION_WIDGET_KIND, snapshot);
+
+// Remove the snapshot and redraw: nobody is signed in.
+export const clearWidgetSnapshot = () => clearAt(SNAPSHOT_KEY, WIDGET_KIND);
+export const clearRegistrationSnapshot = () => clearAt(REGISTRATION_KEY, REGISTRATION_WIDGET_KIND);
 
 // What the widget would read now, parsed, or null. For checking the hand-off.
 export async function readWidgetSnapshot() {
@@ -137,8 +149,43 @@ export function refreshWidgetSnapshot({ uid, home, load, now = new Date() } = {}
   });
 }
 
+// ---- the registration widget's snapshot ------------------------------------------
+let _lastRegistration = null; // { uid, snapshot } | { uid: null } after a clear
+
+/**
+ * Bring the registration widget's snapshot in line with the account.
+ * load: resolves registration-plan-loader.loadRegistrationPlan's answer,
+ * { state: 'ok', snapshot } or { state: 'failed' }.
+ * Resolves the same words as refreshWidgetSnapshot. Never throws.
+ */
+export function refreshRegistrationSnapshot({ uid, load } = {}) {
+  if (!widgetSupported()) return Promise.resolve('unsupported');
+  return inQueue(async () => {
+    try {
+      if (!uid) {
+        if (_lastRegistration && _lastRegistration.uid === null) return 'cleared';
+        if (!(await clearRegistrationSnapshot())) return 'failed';
+        _lastRegistration = { uid: null };
+        return 'cleared';
+      }
+      const loaded = await load();
+      if (!loaded || loaded.state !== 'ok' || !loaded.snapshot) return 'failed';
+      const { snapshot } = loaded;
+      if (_lastRegistration && _lastRegistration.uid === uid
+        && sameRegistrationSnapshot(_lastRegistration.snapshot, snapshot)) return 'unchanged';
+      if (!(await writeRegistrationSnapshot(snapshot))) return 'failed';
+      _lastRegistration = { uid, snapshot };
+      return 'written';
+    } catch (e) {
+      console.log('[widget] registration sync skipped:', e.message || String(e));
+      return 'failed';
+    }
+  });
+}
+
 export function __resetWidgetBridgeForTests() {
   _native = undefined;
   _last = null;
+  _lastRegistration = null;
   queue = Promise.resolve();
 }

@@ -5,9 +5,12 @@ import fs from 'fs';
 import path from 'path';
 
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
-import { APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND } from '../widget-bridge';
+import {
+  APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND, REGISTRATION_KEY, REGISTRATION_WIDGET_KIND,
+} from '../widget-bridge';
 import { SNAPSHOT_VERSION } from '../widget-snapshot';
-import { LINK_SCHEME, DAY_MAP_HOST } from '../widget-link';
+import { LINK_SCHEME, DAY_MAP_HOST, REGISTRATION_HOST } from '../widget-link';
+import { REGISTRATION_SNAPSHOT_VERSION } from '../registration-plan';
 
 const ROOT = path.join(__dirname, '..');
 const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo;
@@ -105,6 +108,10 @@ describe('the Android widget', () => {
     expect(plugin[1].widgets.map((w) => w.name)).toEqual([ANDROID_WIDGET_NAME]);
   });
 
+  test('knows the next-class snapshot by the key the bridge stores it under', () => {
+    expect(jest.requireActual('../widget-android-names').NEXT_CLASS_SNAPSHOT_KEY).toBe(SNAPSHOT_KEY);
+  });
+
   test('refreshes as often as Android allows, and can be resized both ways', () => {
     const widget = plugin[1].widgets[0];
     expect(widget.updatePeriodMillis).toBe(30 * 60 * 1000);
@@ -131,4 +138,26 @@ describe('the Android widget', () => {
     expect(face).toContain("from '../widget-link'");
     expect(appJson.expo.scheme).toBe(LINK_SCHEME);
   });
+});
+
+// ---- the registration widget ------------------------------------------------------
+test("the registration widget's names match the app's", () => {
+  const swift = read('targets/widget/WidgetConstants.swift');
+  expect(swiftString(swift, 'registrationKey')).toBe(REGISTRATION_KEY);
+  expect(swiftString(swift, 'registrationKind')).toBe(REGISTRATION_WIDGET_KIND);
+  const widget = read('targets/widget/RegistrationWidget.swift');
+  expect(widget).toContain('StaticConfiguration(kind: WidgetConstants.registrationKind');
+  expect(widget).toContain('forKey: WidgetConstants.registrationKey');
+  expect(read('targets/widget/RamblerWidgetBundle.swift')).toContain('RegistrationWidget()');
+});
+
+test('the registration widget reads the snapshot version the app writes', () => {
+  const m = read('targets/widget/Core/RegistrationSnapshot.swift').match(/static let supportedVersion = (\d+)/);
+  expect(Number(m && m[1])).toBe(REGISTRATION_SNAPSHOT_VERSION);
+});
+
+test("the registration widget's tap address is one the app reads", () => {
+  const swift = read('targets/widget/Core/WidgetLink.swift');
+  expect(swiftString(swift, 'registrationHost')).toBe(REGISTRATION_HOST);
+  expect(read('targets/widget/RegistrationWidget.swift')).toContain('.widgetURL(WidgetLink.registration)');
 });

@@ -38,6 +38,7 @@ jest.mock('../widget-android', () => ({
 import {
   APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND, widgetSupported, writeWidgetSnapshot, clearWidgetSnapshot,
   readWidgetSnapshot, refreshWidgetSnapshot, __resetWidgetBridgeForTests,
+  REGISTRATION_KEY, REGISTRATION_WIDGET_KIND, refreshRegistrationSnapshot,
 } from '../widget-bridge';
 
 const TERM = { code: '1266', label: 'Fall 2026' };
@@ -220,5 +221,70 @@ describe('refreshWidgetSnapshot', () => {
     release();
     expect(await Promise.all([first, second])).toEqual(['written', 'cleared']);
     expect(stored()).toBeNull();
+  });
+});
+
+// ---- the registration widget's snapshot ------------------------------------------
+describe('refreshRegistrationSnapshot', () => {
+  const SNAP = (over = {}) => ({
+    v: 1, generatedAt: '2027-03-01T15:00:00.000Z', term: { code: '1276', label: 'Fall 2027' },
+    opensAt: '2027-04-14T15:00:00.000Z', source: 'yours',
+    classes: [{ code: 'COMP 271', title: '', section: '002', classNumber: '4821', risk: 'full' }], ...over,
+  });
+  const storedReg = () => JSON.parse(mockStore.get(`${APP_GROUP}|${REGISTRATION_KEY}`) || 'null');
+  const refreshReg = (over = {}) =>
+    refreshRegistrationSnapshot({ uid: 'u1', load: async () => ({ state: 'ok', snapshot: SNAP() }), ...over });
+
+  test('written under its own key, and only its own widget is told', async () => {
+    expect(await refreshReg()).toBe('written');
+    expect(storedReg()).toEqual(SNAP());
+    expect(mockReloads).toEqual([REGISTRATION_WIDGET_KIND]);
+    expect(REGISTRATION_KEY).not.toBe(SNAPSHOT_KEY);
+    expect(REGISTRATION_WIDGET_KIND).not.toBe(WIDGET_KIND);
+    // The Next Class snapshot is untouched.
+    expect(stored()).toBeNull();
+  });
+
+  test('unchanged apart from when it was made: not written again', async () => {
+    await refreshReg();
+    const later = async () => ({ state: 'ok', snapshot: SNAP({ generatedAt: '2027-03-02T15:00:00.000Z' }) });
+    expect(await refreshReg({ load: later })).toBe('unchanged');
+    const moved = async () => ({ state: 'ok', snapshot: SNAP({ opensAt: '2027-04-13T15:00:00.000Z' }) });
+    expect(await refreshReg({ load: moved })).toBe('written');
+    expect(storedReg().opensAt).toBe('2027-04-13T15:00:00.000Z');
+  });
+
+  test('a failed read leaves the snapshot alone', async () => {
+    await refreshReg();
+    for (const load of [async () => ({ state: 'failed' }), async () => null, async () => { throw new Error('x'); }]) {
+      expect(await refreshReg({ load })).toBe('failed');
+    }
+    expect(storedReg()).toEqual(SNAP());
+  });
+
+  test('nobody signed in: cleared, once, without reading anything', async () => {
+    await refreshReg();
+    const load = jest.fn();
+    expect(await refreshReg({ uid: null, load })).toBe('cleared');
+    expect(storedReg()).toBeNull();
+    expect(await refreshReg({ uid: null, load })).toBe('cleared');
+    expect(mockModule.clearSnapshot).toHaveBeenCalledTimes(1);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test('no widget in the build: nothing is read', async () => {
+    __resetWidgetBridgeForTests();
+    mockModule = null;
+    const load = jest.fn();
+    expect(await refreshReg({ load })).toBe('unsupported');
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test('clearing one widget\'s snapshot leaves the other\'s', async () => {
+    await refresh();
+    await refreshReg();
+    await refreshReg({ uid: null });
+    expect(stored()).not.toBeNull();
+    expect(storedReg()).toBeNull();
   });
 });

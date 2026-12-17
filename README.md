@@ -43,6 +43,8 @@ A "Next Class" widget for the Home Screen and Lock Screen: the next class, where
 | The widget and its views | `Rambler1/targets/widget` | Swift (WidgetKit, SwiftUI) |
 | Where a tap lands | `Rambler1/widget-link.js`, `Rambler1/screens/DayMapScreen.js` | JS |
 
+A second widget, "Registration", counts down to the student's registration time and lists the classes to sign up for, the ones most likely to be full first, with the class numbers LOCUS asks for. Its data comes from `Rambler1/registration-plan.js`; its Swift is in the same folder as the Next Class widget's.
+
 There is no `ios/` folder in the repo. `expo prebuild` generates the Xcode project, and `@bacons/apple-targets` adds the widget target to it from `Rambler1/targets/widget`.
 
 **Tests**

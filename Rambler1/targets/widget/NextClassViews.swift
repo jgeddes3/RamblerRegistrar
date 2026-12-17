@@ -11,7 +11,8 @@ import SwiftUI
 private let codeFont = Font.system(size: 24, weight: .semibold, design: .serif)
 
 /// "NEXT CLASS", "NOW", "TOMORROW": small tracked capitals, as in the app.
-private struct Eyebrow: View {
+/// (Shared with RegistrationViews, as is MessageView below.)
+struct Eyebrow: View {
   let text: String
   let color: Color
   var body: some View {
@@ -103,7 +104,7 @@ private struct BottomLine: View {
   }
 }
 
-private struct MessageView: View {
+struct MessageView: View {
   let title: String
   let detail: String
   let palette: Palette

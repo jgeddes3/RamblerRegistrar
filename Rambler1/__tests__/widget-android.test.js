@@ -76,6 +76,22 @@ describe('the store widget-bridge.js talks to', () => {
     expect(texts(lastDraw())).toEqual(['Rambler Registrar', 'Open the app and sign in to see your next class.']);
   });
 
+  it('keeps each kind of snapshot under its own key, and only the next-class one redraws', async () => {
+    const G = 'group.x';
+    await androidWidgetModule.writeSnapshot(JSON.stringify(fixture), G, 'nextClassSnapshot', 'NextClassWidget');
+    const draws = mockDraws.length;
+    await androidWidgetModule.writeSnapshot('{"v":1,"classes":[]}', G, 'registrationSnapshot', 'RegistrationWidget');
+    expect(mockDraws.length).toBe(draws); // no Today redraw for the registration snapshot
+
+    expect(JSON.parse(await androidWidgetModule.readSnapshot(G, 'nextClassSnapshot'))).toEqual(fixture);
+    expect(await androidWidgetModule.readSnapshot(G, 'registrationSnapshot')).toBe('{"v":1,"classes":[]}');
+    expect(JSON.parse(await AsyncStorage.getItem(ANDROID_SNAPSHOT_KEY))).toEqual(fixture);
+
+    await androidWidgetModule.clearSnapshot(G, 'registrationSnapshot', 'RegistrationWidget');
+    expect(await androidWidgetModule.readSnapshot(G, 'registrationSnapshot')).toBeNull();
+    expect(await AsyncStorage.getItem(ANDROID_SNAPSHOT_KEY)).not.toBeNull(); // untouched
+  });
+
   it('with no widget on the home screen the snapshot is still stored', async () => {
     mockWidgetsOnScreen = [];
     expect(await androidWidgetModule.writeSnapshot(JSON.stringify(fixture))).toBe(true);

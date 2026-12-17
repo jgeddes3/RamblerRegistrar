@@ -23,7 +23,7 @@ import { requestWidgetUpdate } from 'react-native-android-widget';
 import { widgetContent, widgetDisplay } from './widget-now';
 import { TodayWidget } from './components/TodayWidget';
 
-import { ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY } from './widget-android-names';
+import { ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY, NEXT_CLASS_SNAPSHOT_KEY } from './widget-android-names';
 
 export { ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY };
 
@@ -68,21 +68,30 @@ export async function redrawTodayWidget(now = new Date(), storage = AsyncStorage
   }
 }
 
-// The calls widget-bridge.js makes on a native module. The extra arguments
-// the iOS module takes (group, key, kind) are ignored here.
+// widget-bridge.js keeps more than one snapshot through the same three calls,
+// each under its own key (the next-class one, the registration one). The
+// next-class snapshot keeps the key the Today widget reads; any other gets a
+// key of its own, so one never overwrites another.
+const storageKeyFor = (key) =>
+  (!key || key === NEXT_CLASS_SNAPSHOT_KEY ? ANDROID_SNAPSHOT_KEY : `${ANDROID_SNAPSHOT_KEY}:${key}`);
+// Only the next-class snapshot has an Android widget drawn from it so far.
+const drawsTodayWidget = (key) => !key || key === NEXT_CLASS_SNAPSHOT_KEY;
+
+// The calls widget-bridge.js makes on a native module, with the iOS module's
+// argument order. `group` and `kind` mean nothing on Android.
 export const androidWidgetModule = {
-  async writeSnapshot(json) {
-    await AsyncStorage.setItem(ANDROID_SNAPSHOT_KEY, json);
-    await redrawTodayWidget();
+  async writeSnapshot(json, _group, key) {
+    await AsyncStorage.setItem(storageKeyFor(key), json);
+    if (drawsTodayWidget(key)) await redrawTodayWidget();
     return true; // stored: the widget draws it now or when it is next added
   },
-  async clearSnapshot() {
-    await AsyncStorage.removeItem(ANDROID_SNAPSHOT_KEY);
-    await redrawTodayWidget();
+  async clearSnapshot(_group, key) {
+    await AsyncStorage.removeItem(storageKeyFor(key));
+    if (drawsTodayWidget(key)) await redrawTodayWidget();
     return true;
   },
-  readSnapshot() {
-    return AsyncStorage.getItem(ANDROID_SNAPSHOT_KEY);
+  readSnapshot(_group, key) {
+    return AsyncStorage.getItem(storageKeyFor(key));
   },
 };
 

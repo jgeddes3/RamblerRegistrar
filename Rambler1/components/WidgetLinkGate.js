@@ -5,7 +5,8 @@
 // the tabs are there to navigate. It handles the address that launched the
 // app once per launch, and any that arrive while the app is running.
 //
-// It navigates to a page (More > day map), never opens a pop-up: see
+// It navigates to a page (More > day map for the Next Class widget, the
+// Schedule tab for the registration widget), never opens a pop-up: see
 // screens/DayMapScreen.js.
 import { useEffect } from 'react';
 import { Linking } from 'react-native';
@@ -24,6 +25,10 @@ export default function WidgetLinkGate() {
     const open = (url) => {
       const link = parseWidgetLink(url);
       if (!link) return; // not ours
+      if (link.screen === 'registration') {
+        navigation.navigate('Schedule');
+        return;
+      }
       // initial: false keeps the More hub underneath, so Back has somewhere to go.
       navigation.navigate('More', { screen: 'DayMap', initial: false, params: { day: link.day } });
     };

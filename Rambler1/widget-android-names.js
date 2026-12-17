@@ -7,3 +7,8 @@
 // (widgets[0].name); __tests__/widget-constants.test.js checks it.
 export const ANDROID_WIDGET_NAME = 'Today';
 export const ANDROID_SNAPSHOT_KEY = '@rambler_widget_snapshot';
+
+// The key widget-bridge.js stores the next-class snapshot under (its
+// SNAPSHOT_KEY). Repeated here, not imported, because widget-bridge.js loads
+// widget-android.js; the constants test checks the two agree.
+export const NEXT_CLASS_SNAPSHOT_KEY = 'nextClassSnapshot';

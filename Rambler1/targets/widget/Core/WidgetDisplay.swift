@@ -26,7 +26,7 @@ struct ClassDisplay: Equatable {
   /// The time with its day when that isn't today, for the Lock Screen's one
   /// line: "10:25 AM", "Tomorrow, 9:00 AM", "Monday, 10:25 AM", "Until 11:15 AM".
   let when: String
-  /// "10:25 – 11:15 AM".
+  /// "10:25 to 11:15 AM".
   let range: String
   let place: String
   /// "Leave by 9:40 AM", when the app could time it.
@@ -86,14 +86,15 @@ enum Display {
     return "\(clock(p.hour, p.minute)) \(period(p.hour))"
   }
 
-  /// "10:25 – 11:15 AM", or "11:30 AM – 12:45 PM" across noon.
+  /// "10:25 to 11:15 AM", or "11:30 AM to 12:45 PM" across noon. ("to", not
+  /// a dash: the app's copy rule is no em or en dashes in what users read.)
   static func range(_ start: Date, _ end: Date, calendar: Calendar) -> String {
     let s = parts(start, calendar)
     let e = parts(end, calendar)
     if period(s.hour) == period(e.hour) {
-      return "\(clock(s.hour, s.minute)) – \(clock(e.hour, e.minute)) \(period(e.hour))"
+      return "\(clock(s.hour, s.minute)) to \(clock(e.hour, e.minute)) \(period(e.hour))"
     }
-    return "\(time(start, calendar: calendar)) – \(time(end, calendar: calendar))"
+    return "\(time(start, calendar: calendar)) to \(time(end, calendar: calendar))"
   }
 
   // MARK: days

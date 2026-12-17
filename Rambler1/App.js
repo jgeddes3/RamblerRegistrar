@@ -13,6 +13,7 @@ import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
+import RegistrationWidgetGate from './components/RegistrationWidgetGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
 import WidgetLinkGate from './components/WidgetLinkGate';
 import DayMapScreen from './screens/DayMapScreen';
@@ -407,6 +408,7 @@ const App = () => {
       <PushTokenGate />
       <SeatAlertGate />
       <DeviceScheduleGate />
+      <RegistrationWidgetGate />
       <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={onLayoutRootView}>
         <NavigationContainer
           theme={{

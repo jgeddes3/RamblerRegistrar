@@ -101,8 +101,61 @@ let states: [(String, WidgetDisplay)] = [
   .environment(\.colorScheme, scheme)
 }
 
+// ---- the registration widget ---------------------------------------------------
+let registrationPath = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : ""
+let registrationRead = RegistrationRead.decode(try? String(contentsOfFile: registrationPath, encoding: .utf8))
+func estimated(_ read: RegistrationRead) -> RegistrationRead {
+  guard case .ok(let s) = read else { return read }
+  return .ok(RegistrationSnapshot(
+    v: s.v, generatedAt: s.generatedAt, term: s.term, opensAt: s.opensAt, source: "estimate",
+    classes: Array(s.classes.prefix(2))))
+}
+func opening(_ read: RegistrationRead, in seconds: TimeInterval) -> RegistrationRead {
+  guard case .ok(let s) = read else { return read }
+  let formatter = ISO8601DateFormatter()
+  return .ok(RegistrationSnapshot(
+    v: s.v, generatedAt: s.generatedAt, term: s.term,
+    opensAt: formatter.string(from: Date().addingTimeInterval(seconds)), source: s.source, classes: s.classes))
+}
+func registrationDisplay(_ read: RegistrationRead, _ now: Date) -> RegistrationWidgetDisplay {
+  RegistrationWords.make(RegistrationCountdown.content(for: read, at: now, calendar: chicago), at: now, calendar: chicago)
+}
+let registrationStates: [(String, RegistrationWidgetDisplay)] = [
+  ("r1-weeks-out", registrationDisplay(registrationRead, at(2027, 4, 2, 9, 0))),
+  ("r2-estimate", registrationDisplay(estimated(registrationRead), at(2027, 4, 9, 9, 0))),
+  // The live clock is drawn by the system from the real time, so this one
+  // opens 14 hours from whenever the preview is run.
+  ("r3-last-day-clock", registrationDisplay(opening(registrationRead, in: 14 * 3600), Date())),
+  ("r4-open", registrationDisplay(registrationRead, at(2027, 4, 14, 10, 5))),
+  ("r5-over", registrationDisplay(registrationRead, at(2027, 5, 1, 9, 0))),
+  ("r6-signed-out", registrationDisplay(.none, at(2027, 4, 2, 9, 0))),
+]
+
+@MainActor func registrationSheet(_ palette: Palette, _ scheme: ColorScheme) -> some View {
+  VStack(alignment: .leading, spacing: 18) {
+    ForEach(Array(registrationStates.enumerated()), id: \.offset) { _, state in
+      HStack(alignment: .center, spacing: 18) {
+        home(RegistrationSmallView(display: state.1, palette: palette), palette, small)
+        home(RegistrationMediumView(display: state.1, palette: palette), palette, medium)
+        VStack(alignment: .leading, spacing: 10) {
+          RegistrationLockView(display: state.1).frame(width: rect.width, height: rect.height)
+            .padding(6).background(Color.white.opacity(0.14)).clipShape(RoundedRectangle(cornerRadius: 10))
+          RegistrationInlineView(display: state.1).font(.system(size: 13, weight: .medium))
+        }
+        .foregroundStyle(.white).frame(width: 190, alignment: .leading)
+      }
+    }
+  }
+  .padding(24)
+  .background(scheme == .dark ? Color(white: 0.08) : Color(white: 0.45))
+  .environment(\.colorScheme, scheme)
+}
+
 MainActor.assumeIsolated {
   save("sheet-light", sheet(.light, .light), size: CGSize(width: 800, height: CGFloat(states.count) * 176 + 48))
   save("sheet-dark", sheet(.dark, .dark), size: CGSize(width: 800, height: CGFloat(states.count) * 176 + 48))
+  let height = CGFloat(registrationStates.count) * 176 + 48
+  save("registration-light", registrationSheet(.light, .light), size: CGSize(width: 800, height: height))
+  save("registration-dark", registrationSheet(.dark, .dark), size: CGSize(width: 800, height: height))
 }
 print("rendered")

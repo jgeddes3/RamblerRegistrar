@@ -38,7 +38,7 @@ import ScheduleMapModal from '../components/ScheduleMapModal';
 import CourseDetailModal from '../CourseDetailModal';
 import showAlert from '../alert';
 import { useToast } from '../components/ui/Toast';
-import { useRegistrationTerm, resolveRegistrationTerm, scheduleTermOptions, termDatesFor } from '../term';
+import { useRegistrationTerm, resolveRegistrationTerm, scheduleTermOptions, termDatesFor, classDatesFor } from '../term';
 import { afterModalDismiss } from '../modal-sequencing';
 import { writeCacheFile } from '../ics-export';
 import { STONE, FONT, FONT_SEMI, FONT_MED, MAROON, OK, WARN, DANGER, PARCHMENT } from '../theme';
@@ -777,7 +777,9 @@ const ScheduleScreen = () => {
         showAlert('Nothing to export', 'Add some classes first.');
         return;
       }
-      const ics = buildIcs(sections, getTermEndDate(TERM));
+      // The days classes actually run (term.js classDatesFor): they start on
+      // their first day, not this week.
+      const ics = buildIcs(sections, classDatesFor(TERM) || getTermEndDate(TERM));
       const uri = await writeCacheFile(`schedule-${TERM.code}.ics`, ics);
       if (!uri) {
         showAlert('Export failed', 'No writable directory available on this device.');

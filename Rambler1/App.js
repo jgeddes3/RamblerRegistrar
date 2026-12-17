@@ -13,6 +13,7 @@ import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
+import CalendarSyncGate from './components/CalendarSyncGate';
 import RegistrationWidgetGate from './components/RegistrationWidgetGate';
 import RegistrationDayGate from './components/RegistrationDayGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
@@ -424,6 +425,7 @@ const App = () => {
       <PushTokenGate />
       <SeatAlertGate />
       <DeviceScheduleGate />
+      <CalendarSyncGate />
       <RegistrationWidgetGate />
       {/* Android: the pinned countdown to the student's registration window. */}
       <RegistrationDayGate />

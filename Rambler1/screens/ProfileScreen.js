@@ -12,6 +12,10 @@ import { SAVED_EVENTS_KEY } from '../saved-events';
 import {
   LEAVE_BY_PREF_KEY, useLeaveBy, setLeaveByEnabled, ensureNotificationPermission, leaveByStatusLine,
 } from '../leave-by-reminders';
+import {
+  CALENDAR_PREF_KEY, useCalendarSync, setCalendarSyncEnabled, ensureCalendarPermission,
+  calendarStatusLine, calendarSupported,
+} from '../calendar-sync';
 import { LEAD_MINUTES } from '../leave-by';
 import { geocodeAddress, suggestAddresses } from '../campus-api';
 import showAlert from '../alert';
@@ -29,10 +33,11 @@ const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight ||
 // What this phone keeps for an account, removed when the account is deleted:
 // Search's recent searches, any signup details still waiting to save, the
 // campus events added to "my day", the leave-by reminders choice, the
-// registration time they entered, and whether seat alerts are paused.
+// registration time they entered, whether seat alerts are paused, and the
+// calendar choice (the calendar itself stays on the phone: it is theirs).
 const LOCAL_ACCOUNT_KEYS = [
   '@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY, LEAVE_BY_PREF_KEY,
-  REGISTRATION_WINDOW_KEY, SEAT_ALERTS_PAUSED_KEY,
+  REGISTRATION_WINDOW_KEY, SEAT_ALERTS_PAUSED_KEY, CALENDAR_PREF_KEY,
 ];
 const clearAccountLocalData = () => AsyncStorage.multiRemove(LOCAL_ACCOUNT_KEYS);
 
@@ -370,6 +375,31 @@ const ProfileScreen = ({ visible, onClose }) => {
       if (!stored) showAlert('Could not save', 'Your choice could not be stored on this phone. Please try again.');
     } finally {
       setLeaveByBusy(false);
+    }
+  };
+
+  // Classes in the phone's calendar: a choice kept on this phone
+  // (calendar-sync.js). Turning it on asks to use the calendar first;
+  // CalendarSyncGate sees the change and writes or removes the calendar.
+  const calendarSync = useCalendarSync();
+  const calendarOn = !!user && calendarSync.uid === user.uid && calendarSync.enabled;
+  const calendarLine = calendarStatusLine(calendarSync.status);
+  const [calendarBusy, setCalendarBusy] = useState(false);
+  const handleToggleCalendar = async (value) => {
+    if (!user || calendarBusy) return;
+    setCalendarBusy(true);
+    try {
+      if (value && !(await ensureCalendarPermission())) {
+        showAlert(
+          'Calendar access is off',
+          'Allow Rambler Registrar to use your calendar in your phone’s Settings, then switch this on again.'
+        );
+        return;
+      }
+      const stored = await setCalendarSyncEnabled(AsyncStorage, user.uid, value === true);
+      if (!stored) showAlert('Could not save', 'Your choice could not be stored on this phone. Please try again.');
+    } finally {
+      setCalendarBusy(false);
     }
   };
 
@@ -928,6 +958,34 @@ const ProfileScreen = ({ visible, onClose }) => {
                 </View>
               ) : null}
             </View>
+
+            {/* Classes in the phone's calendar (CalendarSyncGate keeps it in
+                step). Phones only: the web app has no calendar to write to. */}
+            {calendarSupported() ? (
+              <View style={s.infoBlock}>
+                <View style={s.priorityRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.priorityRowLabel}>Classes in my calendar</Text>
+                    <Text style={s.priorityRowHint}>
+                      Adds your classes to this phone’s calendar, where Apple Calendar and
+                      Google Calendar show them, and updates them when your schedule changes.
+                      Switching it off takes them out again.
+                    </Text>
+                    {calendarOn && calendarLine ? (
+                      <Text style={s.priorityRowHint} accessibilityLiveRegion="polite">{calendarLine}</Text>
+                    ) : null}
+                  </View>
+                  <Switch
+                    accessibilityLabel="Classes in my calendar"
+                    value={calendarOn}
+                    onValueChange={handleToggleCalendar}
+                    disabled={calendarBusy}
+                    trackColor={SWITCH_TRACK}
+                    thumbColor={SURFACE}
+                  />
+                </View>
+              </View>
+            ) : null}
 
             {/* Focus Area — only for decided majors */}
             {!isUndecided && selectedProgram && (

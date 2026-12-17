@@ -20,6 +20,7 @@ import SeatAlertsPauseGate from './components/SeatAlertsPauseGate';
 import { hydrateSeatAlertsPause } from './seat-alerts-pause';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import WidgetLinkGate from './components/WidgetLinkGate';
+import ShortcutGate, { startAppShortcuts } from './components/ShortcutGate';
 import DayMapScreen from './screens/DayMapScreen';
 import { AppProvider, useAppContext } from './AppContext';
 import { saveUserProfile } from './firestore-data';
@@ -68,6 +69,8 @@ SplashScreen.preventAutoHideAsync();
 setupNotificationHandler();
 // The buttons under a seat alert (same contract: no-op on web, never throws).
 setupSeatAlertCategory();
+// The shortcuts under the app icon (same contract; components/ShortcutGate.js).
+startAppShortcuts();
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -180,6 +183,7 @@ const MainTabs = () => {
       {/* Pausing seat alerts (the Android Quick Settings tile), and the notice while paused. */}
       <SeatAlertsPauseGate />
       <WidgetLinkGate />
+      <ShortcutGate />
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,

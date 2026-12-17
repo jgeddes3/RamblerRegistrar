@@ -355,7 +355,7 @@ const RecentSearches = ({ searches, onSelect, onRemove }) => {
 // A result counts as in view once any part of its card shows.
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 1 };
 
-const SearchScreen = () => {
+const SearchScreen = ({ route }) => {
   const { selectedProgram, user } = useAppContext();
   const signedIn = !!user && !user.isAnonymous; // anonymous users have no schedule
   const toast = useToast();
@@ -400,6 +400,18 @@ const SearchScreen = () => {
       .then(val => { if (val) setRecentSearches(JSON.parse(val)); })
       .catch(() => {});
   }, []);
+
+  // The "Search classes" shortcut under the app icon opens this tab ready to
+  // type in (components/ShortcutGate.js sends a fresh focusSearchAt each
+  // time). After a frame: on a cold start the box isn't laid out yet.
+  const focusSearchAt = route && route.params ? route.params.focusSearchAt : undefined;
+  useEffect(() => {
+    if (!focusSearchAt) return undefined;
+    const frame = requestAnimationFrame(() => {
+      if (inputRef.current && inputRef.current.focus) inputRef.current.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusSearchAt]);
 
   const saveRecent = useCallback((term) => {
     setRecentSearches(prev => {

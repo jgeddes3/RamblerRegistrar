@@ -39,6 +39,7 @@ import {
   APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND, widgetSupported, writeWidgetSnapshot, clearWidgetSnapshot,
   readWidgetSnapshot, refreshWidgetSnapshot, __resetWidgetBridgeForTests,
   REGISTRATION_KEY, REGISTRATION_WIDGET_KIND, refreshRegistrationSnapshot,
+  takePendingWidgetLink, PENDING_LINK_KEY, PENDING_LINK_MAX_AGE_S,
 } from '../widget-bridge';
 
 const TERM = { code: '1266', label: 'Fall 2026' };
@@ -286,5 +287,32 @@ describe('refreshRegistrationSnapshot', () => {
     await refreshReg({ uid: null });
     expect(stored()).not.toBeNull();
     expect(storedReg()).toBeNull();
+  });
+});
+
+// ---- the note an App Intent leaves ("Open today's map") ----------------------------
+describe('takePendingWidgetLink', () => {
+  test('asks the native side for the note under the shared names, with its shelf life', async () => {
+    mockModule.takePendingLink = jest.fn(async () => 'ramblerregistrar://day-map');
+    expect(await takePendingWidgetLink()).toBe('ramblerregistrar://day-map');
+    expect(mockModule.takePendingLink).toHaveBeenCalledWith(APP_GROUP, PENDING_LINK_KEY, PENDING_LINK_MAX_AGE_S);
+    expect(PENDING_LINK_KEY).toBe('pendingLink');
+  });
+
+  test('no note, an odd answer, a throw, or an older native build: null', async () => {
+    mockModule.takePendingLink = jest.fn(async () => null);
+    expect(await takePendingWidgetLink()).toBeNull();
+    mockModule.takePendingLink = jest.fn(async () => 42);
+    expect(await takePendingWidgetLink()).toBeNull();
+    mockModule.takePendingLink = jest.fn(async () => { throw new Error('boom'); });
+    expect(await takePendingWidgetLink()).toBeNull();
+    delete mockModule.takePendingLink; // a build from before Siri support
+    expect(await takePendingWidgetLink()).toBeNull();
+  });
+
+  test('no widget module at all: null', async () => {
+    __resetWidgetBridgeForTests();
+    mockModule = null;
+    expect(await takePendingWidgetLink()).toBeNull();
   });
 });

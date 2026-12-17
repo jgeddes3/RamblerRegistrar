@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The registration widget's faces. Plain SwiftUI: the words come from
-// Core/RegistrationCountdown (tested there). One view per size:
+// _shared/RegistrationCountdown (tested there). One view per size:
 //   RegistrationSmallView      Home Screen, small: the countdown
 //   RegistrationMediumView     Home Screen, medium: adds the classes, with
 //                              the class numbers LOCUS asks for

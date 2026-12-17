@@ -39,7 +39,7 @@ A "Next Class" widget for the Home Screen and Lock Screen: the next class, where
 |---|---|---|
 | Snapshot of the schedule | `Rambler1/widget-snapshot.js` | JS |
 | Hand-off to shared storage | `Rambler1/widget-bridge.js`, `Rambler1/modules/rambler-widget-bridge` | JS, Swift |
-| "What is next", and the words shown | `Rambler1/targets/widget/Core` | Swift (Foundation only) |
+| "What is next", and the words shown | `Rambler1/targets/widget/_shared` | Swift (Foundation only) |
 | The widget and its views | `Rambler1/targets/widget` | Swift (WidgetKit, SwiftUI) |
 | Where a tap lands | `Rambler1/widget-link.js`, `Rambler1/screens/DayMapScreen.js` | JS |
 
@@ -50,6 +50,8 @@ In the last two hours before the window, the same information also appears by it
 There is no `ios/` folder in the repo. `expo prebuild` generates the Xcode project, and `@bacons/apple-targets` adds the widget target to it from `Rambler1/targets/widget`.
 
 On iPhone the walk times between classes (the day map's transfer check, the widget's walk line, the Schedule tab's tight-gap warnings) come from Apple Maps' real walking routes when the phone has them, and from the straight-line estimate otherwise. `Rambler1/walk-times.js` asks once per pair of buildings and keeps the answers; the Swift is `Rambler1/modules/rambler-walk-routes`. The walk from home is still an estimate: routing it would send the home address's coordinates to Apple, which the Privacy Policy does not cover yet (`ROUTE_FROM_HOME` in `walk-times.js`).
+
+**Siri, Shortcuts and Control Center.** "What's my next class?" and "When do I leave?" are answered aloud from the same snapshot, without opening the app; "Open today's map" opens the day map. On iOS 18 a Control Center button does the same, and can be put on the Action button. The intents are in `Rambler1/targets/widget/_shared/AppIntents.swift`; the sentences Siri speaks are in `SpokenAnswers.swift` beside it, and are tested. Everything in `_shared` is compiled into both the app and the widget extension.
 
 **Tests**
 

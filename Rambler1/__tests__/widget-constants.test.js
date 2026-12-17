@@ -6,7 +6,7 @@ import path from 'path';
 
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
 import {
-  APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND, REGISTRATION_KEY, REGISTRATION_WIDGET_KIND,
+  APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND, REGISTRATION_KEY, REGISTRATION_WIDGET_KIND, PENDING_LINK_KEY,
 } from '../widget-bridge';
 import { SNAPSHOT_VERSION } from '../widget-snapshot';
 import { LINK_SCHEME, DAY_MAP_HOST, REGISTRATION_HOST } from '../widget-link';
@@ -44,7 +44,7 @@ const swiftString = (source, name) => {
 };
 
 test("the widget's Swift names match the app's", () => {
-  const swift = read('targets/widget/WidgetConstants.swift');
+  const swift = read('targets/widget/_shared/WidgetConstants.swift');
   expect(swiftString(swift, 'appGroup')).toBe(APP_GROUP);
   expect(swiftString(swift, 'snapshotKey')).toBe(SNAPSHOT_KEY);
   expect(swiftString(swift, 'nextClassKind')).toBe(WIDGET_KIND);
@@ -52,13 +52,13 @@ test("the widget's Swift names match the app's", () => {
 
 test('the widget is registered under the kind the app asks to redraw, and reads the shared names', () => {
   expect(read('targets/widget/NextClassWidget.swift')).toContain('StaticConfiguration(kind: WidgetConstants.nextClassKind');
-  const store = read('targets/widget/SnapshotStore.swift');
+  const store = read('targets/widget/_shared/SnapshotStore.swift');
   expect(store).toContain('UserDefaults(suiteName: WidgetConstants.appGroup)');
   expect(store).toContain('forKey: WidgetConstants.snapshotKey');
 });
 
 test('the widget reads the snapshot version the app writes', () => {
-  const m = read('targets/widget/Core/ScheduleSnapshot.swift').match(/static let supportedVersion = (\d+)/);
+  const m = read('targets/widget/_shared/ScheduleSnapshot.swift').match(/static let supportedVersion = (\d+)/);
   expect(Number(m && m[1])).toBe(SNAPSHOT_VERSION);
 });
 
@@ -76,9 +76,11 @@ test("the plugin's own storage module stays out of the app: its pod needs iOS 16
   expect(pkg.expo.autolinking.exclude).toContain('@bacons/apple-targets');
 });
 
-test('Core stays Foundation-only so it can be tested on a Mac without the app', () => {
-  const dir = path.join(ROOT, 'targets/widget/Core');
-  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.swift'))) {
+test('the shared logic stays Foundation-only so it can be tested on a Mac without the app', () => {
+  // AppIntents.swift is the one shared file that needs more (Siri); the
+  // words it speaks come from SpokenAnswers, which is Foundation-only.
+  const dir = path.join(ROOT, 'targets/widget/_shared');
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.swift') && f !== 'AppIntents.swift')) {
     const imports = [...fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/^import (\w+)/gm)].map((m) => m[1]);
     expect([file, imports]).toEqual([file, ['Foundation']]);
   }
@@ -86,7 +88,7 @@ test('Core stays Foundation-only so it can be tested on a Mac without the app', 
 
 test('the link address: one scheme in the app config, JS and the widget', () => {
   expect(appJson.scheme).toBe(LINK_SCHEME);
-  const swift = read('targets/widget/Core/WidgetLink.swift');
+  const swift = read('targets/widget/_shared/WidgetLink.swift');
   expect(swiftString(swift, 'scheme')).toBe(LINK_SCHEME);
   expect(swiftString(swift, 'dayMapHost')).toBe(DAY_MAP_HOST);
   expect(read('targets/widget/NextClassWidget.swift')).toContain('.widgetURL(WidgetLink.url(for: entry.display))');
@@ -161,7 +163,7 @@ describe('the Android widget', () => {
 
 // ---- the registration widget ------------------------------------------------------
 test("the registration widget's names match the app's", () => {
-  const swift = read('targets/widget/WidgetConstants.swift');
+  const swift = read('targets/widget/_shared/WidgetConstants.swift');
   expect(swiftString(swift, 'registrationKey')).toBe(REGISTRATION_KEY);
   expect(swiftString(swift, 'registrationKind')).toBe(REGISTRATION_WIDGET_KIND);
   const widget = read('targets/widget/RegistrationWidget.swift');
@@ -171,12 +173,12 @@ test("the registration widget's names match the app's", () => {
 });
 
 test('the registration widget reads the snapshot version the app writes', () => {
-  const m = read('targets/widget/Core/RegistrationSnapshot.swift').match(/static let supportedVersion = (\d+)/);
+  const m = read('targets/widget/_shared/RegistrationSnapshot.swift').match(/static let supportedVersion = (\d+)/);
   expect(Number(m && m[1])).toBe(REGISTRATION_SNAPSHOT_VERSION);
 });
 
 test("the registration widget's tap address is one the app reads", () => {
-  const swift = read('targets/widget/Core/WidgetLink.swift');
+  const swift = read('targets/widget/_shared/WidgetLink.swift');
   expect(swiftString(swift, 'registrationHost')).toBe(REGISTRATION_HOST);
   expect(read('targets/widget/RegistrationWidget.swift')).toContain('.widgetURL(WidgetLink.registration)');
 });
@@ -225,4 +227,37 @@ test('every Next Class entry tells iOS how much it matters, from the tested scor
   const widget = read('targets/widget/NextClassWidget.swift');
   expect(widget).toContain('var relevance: TimelineEntryRelevance?');
   expect(widget).toContain('score: NextClass.relevance(for: content, at: date, calendar: calendar)');
+});
+
+// ---- Siri, Shortcuts and Control Center -------------------------------------------
+test('the note an App Intent leaves is read under the same key, in the same format', () => {
+  expect(swiftString(read('targets/widget/_shared/WidgetConstants.swift'), 'pendingLinkKey')).toBe(PENDING_LINK_KEY);
+  // "<seconds>|<url>": written by PendingLink.swift, read by the bridge module.
+  expect(read('targets/widget/_shared/PendingLink.swift')).toContain('"\\(Int(date.timeIntervalSince1970))|\\(url.absoluteString)"');
+  const module = read('modules/rambler-widget-bridge/ios/RamblerWidgetBridgeModule.swift');
+  expect(module).toContain('AsyncFunction("takePendingLink")');
+  expect(module).toContain('stored.firstIndex(of: "|")');
+});
+
+test('the three intents exist, and the phrases Siri knows are only in the app', () => {
+  const intents = read('targets/widget/_shared/AppIntents.swift');
+  for (const name of ['NextClassIntent', 'LeaveTimeIntent', 'OpenDayMapIntent']) {
+    expect(intents).toContain(`struct ${name}: AppIntent`);
+  }
+  // Spoken answers come from the tested sentences, not from this file.
+  expect(intents).toContain('SpokenAnswers.nextClass(');
+  expect(intents).toContain('SpokenAnswers.leaveTime(');
+  // Every phrase has to name the app, or iOS rejects it.
+  const provider = intents.slice(intents.indexOf('#if canImport(ExpoModulesCore)'));
+  expect(provider).toContain('struct RamblerShortcuts: AppShortcutsProvider');
+  const phrases = [...provider.matchAll(/^\s+"([^"]+)",?$/gm)].map((m) => m[1]);
+  expect(phrases.length).toBeGreaterThanOrEqual(6);
+  for (const phrase of phrases) expect(phrase).toContain('\\(.applicationName)');
+});
+
+test('the Control Center button is in the widget bundle and runs the open-map intent', () => {
+  expect(read('targets/widget/RamblerWidgetBundle.swift')).toContain('DayMapControl()');
+  const control = read('targets/widget/DayMapControl.swift');
+  expect(control).toContain('ControlWidgetButton(action: OpenDayMapIntent())');
+  expect(control).toContain('StaticControlConfiguration(kind: WidgetConstants.dayMapControlKind)');
 });

@@ -29,6 +29,7 @@ import { useLeaveBy, hydrateLeaveBy, refreshLeaveByReminders } from '../leave-by
 import { loadInSessionSchedule, once } from '../in-session-schedule';
 import { refreshWidgetSnapshot, widgetSupported } from '../widget-bridge';
 import { ensureWalkTimes, walkPairsFor, subscribeWalkTimes } from '../walk-times';
+import { useTestTools } from '../test-tools';
 
 const API = { fetchSchedule, getSectionsByClassNumbers, fetchBuildings };
 
@@ -97,10 +98,13 @@ export default function DeviceScheduleGate() {
   // loading or failed to load: the address isn't known then, and "no address"
   // would cancel every reminder on an offline launch.
   const profileReady = profileStatus === 'ready';
+  // A tester choosing a term to pretend is in session resyncs too
+  // (test-tools.js; never changes in the store app).
+  const testTerm = useTestTools().termCode;
   useEffect(() => {
     if (authLoading || !hydrated || !profileReady) return;
     sync();
-  }, [authLoading, hydrated, profileReady, sync, homeKey]);
+  }, [authLoading, hydrated, profileReady, sync, homeKey, testTerm]);
 
   // The schedule changed.
   useEffect(() => {

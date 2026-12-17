@@ -16,7 +16,9 @@ test('the term in session, its sections and the buildings', async () => {
   const api = apiOf();
   const loaded = await loadInSessionSchedule({ uid: 'u1', api, now: NOV });
   expect(loaded).toEqual({
-    state: 'ok', term: { code: '1266', label: 'Fall 2026' }, sections: [SECTION], buildings: BUILDINGS,
+    state: 'ok', term: { code: '1266', label: 'Fall 2026' },
+    dates: { start: new Date(2026, 7, 21), end: new Date(2026, 11, 20) },
+    sections: [SECTION], buildings: BUILDINGS,
   });
   expect(api.fetchSchedule).toHaveBeenCalledWith('u1', '1266');
   expect(api.getSectionsByClassNumbers).toHaveBeenCalledWith('1266', ['1']);

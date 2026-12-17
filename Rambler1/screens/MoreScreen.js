@@ -8,6 +8,7 @@ import { TERMS_TITLE, TERMS_SECTIONS } from '../terms-content';
 import ProfileScreen from './ProfileScreen';
 import { STONE, FONT, FONT_SEMI, MAROON, PARCHMENT, MAROON_WASH } from '../theme';
 import { CAMPUS_LINKS } from '../campus-links';
+import { testToolsEnabled } from '../test-tools';
 
 
 const MENU_ROWS = [
@@ -45,7 +46,16 @@ const MENU_ROWS = [
   },
 ];
 
+// Testers only: this row exists in test builds and nowhere else (test-tools.js).
+const TEST_TOOLS_ROW = {
+  key: 'TestTools',
+  label: 'Test tools',
+  sublabel: 'For testing: pretend a term or registration time',
+  icon: 'construct-outline',
+};
+
 const MoreScreen = ({ navigation }) => {
+  const rows = testToolsEnabled() ? [...MENU_ROWS, TEST_TOOLS_ROW] : MENU_ROWS;
   const [feedbackVisible, setFeedbackVisible] = useState(false);
   const [profileVisible, setProfileVisible] = useState(false);
   const [policyVisible, setPolicyVisible] = useState(false);
@@ -61,10 +71,10 @@ const MoreScreen = ({ navigation }) => {
     <Text style={styles.subtitle}>Campus tools and resources</Text>
 
     <View style={styles.card}>
-      {MENU_ROWS.map((row, index) => (
+      {rows.map((row, index) => (
         <TouchableOpacity
           key={row.key}
-          style={[styles.row, index < MENU_ROWS.length - 1 && styles.rowBorder]}
+          style={[styles.row, index < rows.length - 1 && styles.rowBorder]}
           onPress={() => navigation.navigate(row.key)}
           activeOpacity={0.6}
         >

@@ -250,3 +250,23 @@ describe('leaveByStatusLine', () => {
     expect(leaveByStatusLine(null, now)).toBe('');
   });
 });
+
+describe('the tester\'s switch (test builds only)', () => {
+  const { __setTestToolsForTests, setPretendTerm } = require('../test-tools');
+  afterEach(() => __setTestToolsForTests({ enabled: false }));
+
+  test('a pretend term gets reminders in the break, when the calendar has no term with classes', async () => {
+    // Mon Dec 28 2026: Fall has ended and Spring has not started.
+    const inBreak = new Date(2026, 11, 28, 7, 0);
+    expect(await refresh({ now: inBreak })).toMatchObject({ state: 'none' }); // the real answer: nothing to set
+    expect(mockScheduled.size).toBe(0);
+
+    __setTestToolsForTests({ enabled: true });
+    setPretendTerm('1272');
+    const api = apiOf();
+    const status = await refresh({ now: inBreak, api });
+    expect(api.fetchSchedule).toHaveBeenCalledWith('u1', '1272');
+    expect(status).toMatchObject({ state: 'set', termLabel: 'Spring 2027' });
+    expect(mockScheduled.has('leave-by-20261228')).toBe(true);
+  });
+});

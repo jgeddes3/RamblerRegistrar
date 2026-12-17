@@ -29,8 +29,9 @@ const clock = (d) => {
  * snapshot: registration-plan.buildRegistrationSnapshot()'s document, or
  * null when nobody is signed in.
  *
- * -> { action: 'end' }     take down anything showing or scheduled
- *    { action: 'none' }    leave things as they are
+ * -> { action: 'end' }     take down anything showing or scheduled (nobody
+ *                          signed in, no time, or the window is over a week off)
+ *    { action: 'none' }    leave things as they are (the window has opened)
  *    { action: 'start', payload }
  * payload is what the native side needs, and nothing it must work out:
  *   { termLabel, opensAtMs, startAtMs, isEstimate, rows: [{ classNumber,
@@ -44,9 +45,12 @@ export function countdownPlan(snapshot, now = new Date()) {
   // should be left scheduled for an old one.
   if (!opensAt || Number.isNaN(opensAt.getTime())) return { action: 'end' };
   const untilOpen = opensAt.getTime() - now.getTime();
-  // Already open: one that is showing says "Open now" by itself. Too far
-  // out: ask on a later visit.
-  if (untilOpen <= 0 || untilOpen > SCHEDULE_WITHIN_MS) return { action: 'none' };
+  // Already open: one that is showing says "Open now" by itself.
+  if (untilOpen <= 0) return { action: 'none' };
+  // Too far out to ask yet. Nothing should be scheduled for a window this
+  // far away, so if the student has just moved their time out here, the
+  // countdown asked for at the old time comes down.
+  if (untilOpen > SCHEDULE_WITHIN_MS) return { action: 'end' };
 
   const classes = Array.isArray(snapshot.classes) ? snapshot.classes : [];
   const rows = classes.slice(0, MAX_ROWS).map((c) => ({

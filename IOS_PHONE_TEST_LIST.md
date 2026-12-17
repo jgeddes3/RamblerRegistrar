@@ -2,15 +2,17 @@
 
 Seven iOS pieces were built on the Mac and have never run on a phone. This is the list to work through once a TestFlight build installs. Each line says what to do and what should happen. If a line fails, note its number and send a screenshot.
 
-Written 2026-12-17, against `main` after the Siri and Shortcuts merge.
+Written 2026-12-17, against `main` after the Siri and Shortcuts merge. Updated the same day for the Test tools page.
 
 ## Before you start
 
 **The build has to go through first.** Run this from `Rambler1` on `main`, sign in with your Apple ID when asked, and let EAS create a new distribution certificate and new provisioning profiles for the app and the widget:
 
 ```
-npx eas-cli build --platform ios --profile production --auto-submit
+npx eas-cli build --platform ios --profile testflight --auto-submit
 ```
+
+Use the `testflight` profile for testing. It is the same app with one addition: a **Test tools** page under More, which the `production` profile (the one for the App Store) does not have.
 
 This is the first time the whole app is compiled with the three Swift pieces in it (the widget bridge, the walking-times module, and the shared files in `targets/widget/_shared`). If the build fails, send the log: that is test zero.
 
@@ -28,18 +30,29 @@ This is the first time the whole app is compiled with the three Swift pieces in 
 
 - Signed in, with a home address saved in Profile.
 - A schedule for the term in session with at least two classes on one day, in different buildings on the same campus. The walk checks need that pair.
-- Timing matters. The app treats Fall 2026 as over after December 20 and Spring 2027 as starting January 10. Between those dates the Next Class widget and Siri will correctly say there are no more classes, so most of sections 2, 3 and 5 can't be seen until January 10 unless the schedule is tested before December 20.
+- A schedule the app treats as running now. It treats Fall 2026 as over after December 20 and Spring 2027 as starting January 10, and between those dates the Next Class widget and Siri correctly say there are no more classes. To test in the break, open More, Test tools, and under "Term in session" choose the term your schedule is saved for.
+
+**Test tools (More, Test tools)**
+
+| Switch | What it does |
+|---|---|
+| Term in session | Treats the chosen term as running now, for the widgets, reminders, day map page and Siri. |
+| Registration opens | Pretends your window opens in 2 hours 3 minutes, in 10 minutes, or tomorrow, for the Registration widget and the countdown. |
+| Send a test seat alert | Sends this phone, 5 seconds later, the alert a real open seat would, with its two buttons. |
+| Turn everything off | Back to the real date and your real time. |
+
+Home's "today" card, Profile and the fill warnings keep the real date and the real time, so expect them to disagree with the widgets while a switch is on. Turn everything off when you finish.
 
 ## 1. Notification fixes
 
-Seat alerts only arrive when a watched class goes from closed to open, which can't be forced. To test on demand, send yourself a push from [Expo's push tool](https://expo.dev/notifications) using the push token stored on your user record, with this in the JSON data box: `{"classNumber": "<a class number on your schedule>", "termCode": "<its term code>"}`. To test the buttons as well, set the category ID to `seat-open` if the tool offers that field.
+Seat alerts only arrive when a watched class goes from closed to open, which can't be forced. To test on demand, add a class to your schedule, then tap "Send a test seat alert" in Test tools and go to the Home Screen or lock the phone. It arrives 5 seconds later, built the same way as a real one. (It is sent by the phone to itself, so it does not test delivery from the server.)
 
 - [ ] 1.1 Tap the alert with the app closed. The app opens and a green banner under the top bar repeats the alert and says when it was sent.
 - [ ] 1.2 Tap "View section" on the banner. That section opens in the course pop-up. Close it; the banner is still there.
 - [ ] 1.3 Tap "Open LOCUS" on the banner. LOCUS opens in the browser.
 - [ ] 1.4 Dismiss the banner with the X. It goes away and stays away.
 - [ ] 1.5 Open Profile, then tap a second alert from Notification Center. Closing Profile shows the banner. The app must not freeze.
-- [ ] 1.6 Long-press an alert sent with the category. Two buttons show: "Open LOCUS" and "Stop watching".
+- [ ] 1.6 Long-press an alert. Two buttons show: "Open LOCUS" and "Stop watching".
 - [ ] 1.7 Press "Stop watching". The app opens and a message says it stopped, with Undo. The class is gone from the Watching list on the Schedule tab. Undo puts it back.
 - [ ] 1.8 Sign out, then tap an old alert. The app opens on the login page with no banner, and none appears after signing in.
 
@@ -108,16 +121,22 @@ Smart Stack:
 
 ## 7. Lock Screen and Dynamic Island countdown
 
-**This one can't be tested yet.** The countdown only appears in the week before your registration time, and Profile only accepts times in registration week, which for Fall 2027 is the week of April 12, 2027. Until then nothing will show. Testing it sooner needs a test switch in the app that lets a build pretend the window is a few hours away; that is not built.
+The real countdown only appears in the week before your registration time, which for Fall 2027 is the week of April 12, 2027. Use Test tools, "Registration opens", to see it now.
 
-When it can be tested (iOS 26 or later):
+On iOS 26 or later:
 
-- [ ] 7.1 Open the app at least once in the week before your time. Nothing visible happens yet.
-- [ ] 7.2 Two hours before your time, with the app closed, a banner appears on the Lock Screen with a running clock and your first four classes. The first time, iOS asks whether to allow it.
+- [ ] 7.1 Choose "In 2 hours 3 minutes", then close the app. Nothing visible happens yet.
+- [ ] 7.2 About 3 minutes later, with the app still closed, a banner appears on the Lock Screen with a running clock and your first four classes. The first time, iOS asks whether to allow it.
 - [ ] 7.3 On a phone with a Dynamic Island, the clock shows in the island while the phone is unlocked.
-- [ ] 7.4 At your time, the banner changes to "Open now".
-- [ ] 7.5 Change your registration time in Profile after 7.1 and before 7.2. Only one banner appears, at the new time. Two banners, or one at the old time, is a failure I could not rule out from here.
-- [ ] 7.6 On iOS 17 to 25, open the app in the last two hours. The banner appears then.
+- [ ] 7.4 Choose "In 10 minutes" instead. The banner appears straight away, and 10 minutes later it changes to "Open now".
+- [ ] 7.5 Choose "In 2 hours 3 minutes", then before the banner appears choose "Tomorrow". No banner appears at the first time. A banner at the old time, or two banners, is a failure I could not rule out from here.
+- [ ] 7.6 Choose "The real time". Any banner goes away.
+
+On iOS 17 to 25:
+
+- [ ] 7.7 Choose "In 10 minutes" with the app open. The banner appears then. "In 2 hours 3 minutes" shows nothing until the app is opened again inside the last two hours.
+
+The Registration widget follows the same switch: with "Tomorrow" it counts a day and shows a running clock in the last 24 hours.
 
 ## 8. Things that should not have changed
 

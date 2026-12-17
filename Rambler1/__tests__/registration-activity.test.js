@@ -45,11 +45,16 @@ describe('countdownPlan', () => {
     expect(countdownPlan(SNAP(), now).payload.startAtMs).toBe(now.getTime());
   });
 
-  test('more than a week out, or already open: nothing to do yet', () => {
-    expect(countdownPlan(SNAP(), before(SCHEDULE_WITHIN_MS + 1))).toEqual({ action: 'none' });
-    expect(countdownPlan(SNAP(), before(SCHEDULE_WITHIN_MS)).action).toBe('start');
+  test('already open: leave what is showing alone', () => {
     expect(countdownPlan(SNAP(), OPENS)).toEqual({ action: 'none' });
     expect(countdownPlan(SNAP(), new Date(OPENS.getTime() + HOUR))).toEqual({ action: 'none' });
+  });
+
+  test('more than a week out: nothing should be scheduled, so anything that is comes down', () => {
+    // A student who moves their time from this week to next month must not
+    // get the countdown at the old time.
+    expect(countdownPlan(SNAP(), before(SCHEDULE_WITHIN_MS + 1))).toEqual({ action: 'end' });
+    expect(countdownPlan(SNAP(), before(SCHEDULE_WITHIN_MS)).action).toBe('start');
   });
 
   test('nobody signed in, or no time to count down to: take it down', () => {
@@ -101,8 +106,15 @@ describe('syncRegistrationCountdown', () => {
     }
   });
 
-  test('too far out: the native side is not called', async () => {
-    expect(await syncRegistrationCountdown(SNAP(), before(30 * 24 * HOUR))).toBe('none');
+  test('too far out: nothing is started, and anything scheduled is taken down once', async () => {
+    expect(await syncRegistrationCountdown(SNAP(), before(30 * 24 * HOUR))).toBe('ended');
+    expect(await syncRegistrationCountdown(SNAP(), before(30 * 24 * HOUR))).toBe('ended');
+    expect(mockModule.startRegistrationCountdown).not.toHaveBeenCalled();
+    expect(mockModule.endRegistrationCountdown).toHaveBeenCalledTimes(1);
+  });
+
+  test('already open: the native side is not called', async () => {
+    expect(await syncRegistrationCountdown(SNAP(), new Date(OPENS.getTime() + HOUR))).toBe('none');
     expect(mockModule.startRegistrationCountdown).not.toHaveBeenCalled();
     expect(mockModule.endRegistrationCountdown).not.toHaveBeenCalled();
   });

@@ -28,6 +28,7 @@ import {
   saveSchedule, addUserCourse, submitFeedback, removeWatch,
   fetchCourses, fetchBuildings, fetchProgramRequirementRowsLean,
   getCourseSections, addCourseToPlan, removeCourseFromPlan, fetchPlans,
+  getSectionsForCourses,
 } from '../firestore-data';
 
 const never = () => new Promise(() => {});
@@ -120,6 +121,35 @@ describe('a collection read that comes back empty from cache (offline)', () => {
   test('getCourseSections returns [] when the server really has none', async () => {
     fs.getDocs.mockResolvedValueOnce(snapOf([]));
     expect(await getCourseSections('1272', 'COMP 170')).toEqual([]);
+  });
+
+  test('getSectionsForCourses returns null (failed) when a read comes back offline-empty', async () => {
+    fs.getDocs.mockResolvedValueOnce(OFFLINE_EMPTY);
+    expect(await getSectionsForCourses('1272', ['COMP 170', 'COMP 271'])).toBeNull();
+  });
+
+  test('getSectionsForCourses groups sections by course and keeps an entry for courses with none', async () => {
+    fs.getDocs.mockResolvedValueOnce(snapOf([
+      ['2002', { subject: 'COMP', catalogNumber: '271', sectionNumber: '002', status: 'Open' }],
+      ['2001', { subject: 'COMP', catalogNumber: '271', sectionNumber: '001', status: 'Open' }],
+      ['3001', { subject: 'COMP', catalogNumber: '170', sectionNumber: '001', status: 'removed' }],
+      ['4001', { subject: 'MATH', catalogNumber: '131', sectionNumber: '001', status: 'Open' }],
+    ]));
+    const got = await getSectionsForCourses('1272', ['comp  271', 'COMP 170', 'PHIL 181', 'COMP 271']);
+    expect(Object.keys(got).sort()).toEqual(['COMP 170', 'COMP 271', 'PHIL 181']);
+    expect(got['COMP 271'].map((r) => r.section_number)).toEqual(['001', '002']);
+    expect(got['COMP 170']).toEqual([]); // removed sections drop out
+    expect(got['PHIL 181']).toEqual([]);
+    expect(fs.getDocs).toHaveBeenCalledTimes(1);
+  });
+
+  test('getSectionsForCourses asks in chunks of 30 codes', async () => {
+    fs.getDocs.mockResolvedValue(snapOf([['1', { subject: 'X', catalogNumber: '1' }]]));
+    const codes = Array.from({ length: 65 }, (_, i) => `SUBJ ${100 + i}`);
+    fs.where.mockClear();
+    await getSectionsForCourses('1272', codes);
+    expect(fs.getDocs).toHaveBeenCalledTimes(3);
+    expect(fs.where.mock.calls.map((c) => c[2].length)).toEqual([30, 30, 5]);
   });
 
   test('addCourseToPlan refuses to write over a plan it could not read', async () => {

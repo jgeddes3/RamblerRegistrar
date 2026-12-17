@@ -23,6 +23,8 @@ import {
 } from '../firestore-data';
 import { planSemesters, allPlannedCodes, planOrderingIssues, termLabelFor } from '../plan-utils';
 import { requirementCoverage } from '../planning-insights';
+import WindowRiskList from '../components/WindowRiskList';
+import BackupsPanel from '../components/BackupsPanel';
 import { buildRecommendations } from '../recommend';
 import { FONT, MAROON, EYEBROW, STONE, FONT_SEMI, FONT_MED, OK, WARN, DANGER, PARCHMENT, MAROON_WASH } from '../theme';
 import showAlert from '../alert';
@@ -45,6 +47,9 @@ const PlanningScreen = () => {
   const [loading, setLoading] = useState(true);
   const [planning, setPlanning] = useState(null); // {degreeProgress, additionalDegreeProgress, coreProgress}
   const [saving, setSaving] = useState(false);
+  // "Backups" for a planned class that may be full by the student's window:
+  // { code, term: { code, label } } | null
+  const [backupTarget, setBackupTarget] = useState(null);
 
   // Add-course modal state
   const [addTarget, setAddTarget] = useState(null); // termCode being added to
@@ -421,6 +426,13 @@ const PlanningScreen = () => {
                 ))}
               </View>
             )}
+            {/* Only the semester the student registers for next has anything
+                to say here; the list renders nothing for the others. */}
+            <WindowRiskList
+              codes={codes}
+              forTerm={sem.code}
+              onOpenCourse={(code) => setBackupTarget({ code, term: { code: sem.code, label: sem.label } })}
+            />
           </View>
         );
       })}
@@ -437,6 +449,16 @@ const PlanningScreen = () => {
         </TouchableOpacity>
       ) : null}
       <View style={{ height: 30 }} />
+
+      {backupTarget ? (
+        <BackupsPanel
+          visible
+          course={{ code: backupTarget.code }}
+          sections={null}
+          term={backupTarget.term}
+          onClose={() => setBackupTarget(null)}
+        />
+      ) : null}
 
       <WhatIfModal
         visible={whatIfVisible}

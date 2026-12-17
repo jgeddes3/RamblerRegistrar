@@ -19,6 +19,7 @@ import { sectionsToBlocks, gridBounds, findConflicts } from '../schedule-utils';
 import ScheduleGrid from './ScheduleGrid';
 import showAlert from '../alert';
 import Tappable from './ui/Tappable';
+import WindowRiskList from './WindowRiskList';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 const MAX_COURSES = 8;
@@ -208,6 +209,15 @@ const GenerateScheduleModal = ({
           ))}
         </View>
       )}
+      {/* Which of these may be full by the student's registration window */}
+      <WindowRiskList
+        style={st.riskWrap}
+        codes={[
+          ...picked.map((c) => c.code),
+          ...(keepCurrent ? currentSections.map(courseCodeOf) : []),
+        ]}
+        forTerm={termCode}
+      />
       <TextInput
         style={st.searchInput}
         placeholder="Search courses to include (e.g. COMP 170)"
@@ -465,6 +475,7 @@ const st = StyleSheet.create({
   title: { fontFamily: FONT_SEMI, fontSize: 24, color: '#1a1a1a' },
   closeBtn: { padding: 8 },
   closeText: { fontFamily: FONT_SEMI, color: MAROON, fontSize: 18, },
+  riskWrap: { marginBottom: 10 },
   termLabel: { fontFamily: FONT, paddingHorizontal: 16, color: '#666', fontSize: 16, marginBottom: 8 },
 
   sectionLabel: {

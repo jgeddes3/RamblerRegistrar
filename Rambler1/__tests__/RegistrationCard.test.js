@@ -14,12 +14,18 @@ jest.mock('@react-navigation/native', () => {
   const React = require('react');
   return { useFocusEffect: (cb) => React.useEffect(cb, [cb]) };
 });
+let mockAlarmModule = null;
+jest.mock('expo', () => ({ requireOptionalNativeModule: () => mockAlarmModule }));
+const mockShow = jest.fn();
+jest.mock('../components/ui/Toast', () => ({ useToast: () => ({ show: mockShow }) }));
 const mockPanel = jest.fn();
 jest.mock('../components/BackupsPanel', () => (props) => { mockPanel(props); return null; });
 const mockContext = { user: { uid: 'u1', isAnonymous: false }, classYear: 'Sophomore', isHonors: false, isAthlete: false };
 jest.mock('../AppContext', () => ({ useAppContext: () => mockContext }));
 
+import { Platform } from 'react-native';
 import RegistrationCard, { daysUntilLine } from '../components/RegistrationCard';
+import { __resetRegistrationAlarmForTests } from '../registration-alarm';
 import { fetchSchedule, getSectionsByClassNumbers, fetchPlans, fetchCourseDetail } from '../firestore-data';
 import { __resetWindowStoreForTests } from '../registration-window-store';
 import { __resetWindowRiskCacheForTests } from '../use-window-risk';
@@ -112,6 +118,53 @@ it('renders nothing without a class year or saved time to go on', async () => {
   mockContext.classYear = '';
   await render(<RegistrationCard />);
   expect(screen.queryByText(/registration opens for you/)).toBeNull();
+});
+
+describe('the phone alarm (Android)', () => {
+  const realOS = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = 'android';
+    mockAlarmModule = { setClockAlarm: jest.fn(async () => true) };
+    __resetRegistrationAlarmForTests();
+  });
+  afterEach(() => {
+    Platform.OS = realOS;
+    mockAlarmModule = null;
+    __resetRegistrationAlarmForTests();
+  });
+
+  it('on the last day, one tap sets a clock alarm ten minutes before the window', async () => {
+    setNow(new Date(2027, 3, 14, 9, 0)); // registration day; the window is 4:00 PM
+    await render(<RegistrationCard />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Set a phone alarm for 3:50 PM' }));
+    await waitFor(() => expect(mockAlarmModule.setClockAlarm).toHaveBeenCalledWith(
+      15, 50, 'Fall 2027 registration opens at 4:00 PM'
+    ));
+    expect(mockShow).toHaveBeenCalledWith({ message: 'Alarm set for 3:50 PM in your clock app.' });
+  });
+
+  it('says so when the phone has no clock app that takes alarms', async () => {
+    setNow(new Date(2027, 3, 14, 9, 0));
+    mockAlarmModule.setClockAlarm.mockResolvedValue(false);
+    await render(<RegistrationCard />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Set a phone alarm for 3:50 PM' }));
+    await waitFor(() => expect(mockShow).toHaveBeenCalledWith({ message: 'No clock app on this phone takes alarms.' }));
+  });
+
+  it('is not offered days ahead: a clock alarm would ring on the wrong day', async () => {
+    setNow(new Date(2027, 3, 2, 9, 0));
+    await render(<RegistrationCard />);
+    expect(screen.getByText('Wed, Apr 14 at 4:00 PM')).toBeTruthy();
+    expect(screen.queryByText(/Set a phone alarm/)).toBeNull();
+  });
+
+  it('is not offered on iPhone', async () => {
+    Platform.OS = 'ios';
+    __resetRegistrationAlarmForTests();
+    setNow(new Date(2027, 3, 14, 9, 0));
+    await render(<RegistrationCard />);
+    expect(screen.queryByText(/Set a phone alarm/)).toBeNull();
+  });
 });
 
 describe('daysUntilLine', () => {

@@ -19,3 +19,11 @@ export const NEXT_CLASS_SNAPSHOT_KEY = 'nextClassSnapshot';
 export const SEAT_WATCH_WIDGET_NAME = 'SeatWatch';
 export const SEAT_WATCH_SNAPSHOT_KEY = '@rambler_widget_snapshot:seatWatch';
 export const REFRESH_SEAT_WATCH = 'REFRESH_SEAT_WATCH';
+
+// The registration widget (registration-android.js): its name in app.json,
+// the key widget-bridge.js stores the registration snapshot under (its
+// REGISTRATION_KEY, repeated here for the same reason as above), and where
+// that lands in AsyncStorage on Android.
+export const REGISTRATION_ANDROID_WIDGET_NAME = 'Registration';
+export const REGISTRATION_BRIDGE_KEY = 'registrationSnapshot';
+export const REGISTRATION_STORAGE_KEY = `${ANDROID_SNAPSHOT_KEY}:${REGISTRATION_BRIDGE_KEY}`;

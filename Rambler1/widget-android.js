@@ -25,6 +25,7 @@ import { TodayWidget } from './components/TodayWidget';
 
 import {
   ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY, NEXT_CLASS_SNAPSHOT_KEY, SEAT_WATCH_WIDGET_NAME,
+  REGISTRATION_ANDROID_WIDGET_NAME, REGISTRATION_BRIDGE_KEY,
 } from './widget-android-names';
 
 export { ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY };
@@ -76,20 +77,29 @@ export async function redrawTodayWidget(now = new Date(), storage = AsyncStorage
 // key of its own, so one never overwrites another.
 const storageKeyFor = (key) =>
   (!key || key === NEXT_CLASS_SNAPSHOT_KEY ? ANDROID_SNAPSHOT_KEY : `${ANDROID_SNAPSHOT_KEY}:${key}`);
-// Only the next-class snapshot has an Android widget drawn from it so far.
+// Which Android widget is drawn from which snapshot: redraw it when its
+// snapshot changes.
 const drawsTodayWidget = (key) => !key || key === NEXT_CLASS_SNAPSHOT_KEY;
+async function redrawFor(key) {
+  if (drawsTodayWidget(key)) {
+    await redrawTodayWidget();
+  } else if (key === REGISTRATION_BRIDGE_KEY) {
+    // Its own file, loaded only when needed (registration-android.js).
+    await require('./registration-android').redrawRegistrationWidget();
+  }
+}
 
 // The calls widget-bridge.js makes on a native module, with the iOS module's
 // argument order. `group` and `kind` mean nothing on Android.
 export const androidWidgetModule = {
   async writeSnapshot(json, _group, key) {
     await AsyncStorage.setItem(storageKeyFor(key), json);
-    if (drawsTodayWidget(key)) await redrawTodayWidget();
+    await redrawFor(key);
     return true; // stored: the widget draws it now or when it is next added
   },
   async clearSnapshot(_group, key) {
     await AsyncStorage.removeItem(storageKeyFor(key));
-    if (drawsTodayWidget(key)) await redrawTodayWidget();
+    await redrawFor(key);
     return true;
   },
   readSnapshot(_group, key) {
@@ -108,6 +118,10 @@ export async function widgetTaskHandler(props) {
   if (info.widgetName === SEAT_WATCH_WIDGET_NAME) {
     // The seat-watch widget has its own file (it reads the account).
     await require('./seat-watch-android').seatWatchTaskHandler(props);
+    return;
+  }
+  if (info.widgetName === REGISTRATION_ANDROID_WIDGET_NAME) {
+    await require('./registration-android').registrationTaskHandler(props);
     return;
   }
   if (info.widgetName !== ANDROID_WIDGET_NAME) return;

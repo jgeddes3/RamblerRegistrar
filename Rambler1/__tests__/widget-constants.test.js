@@ -103,13 +103,21 @@ describe('the Android widget', () => {
   const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'react-native-android-widget');
 
   test('is registered under the name the app redraws', () => {
-    const { ANDROID_WIDGET_NAME, SEAT_WATCH_WIDGET_NAME } = jest.requireActual('../widget-android-names');
+    const names = jest.requireActual('../widget-android-names');
     expect(plugin).toBeTruthy();
-    expect(plugin[1].widgets.map((w) => w.name)).toEqual([ANDROID_WIDGET_NAME, SEAT_WATCH_WIDGET_NAME]);
+    expect(plugin[1].widgets.map((w) => w.name)).toEqual([
+      names.ANDROID_WIDGET_NAME, names.SEAT_WATCH_WIDGET_NAME, names.REGISTRATION_ANDROID_WIDGET_NAME,
+    ]);
   });
 
-  test('knows the next-class snapshot by the key the bridge stores it under', () => {
-    expect(jest.requireActual('../widget-android-names').NEXT_CLASS_SNAPSHOT_KEY).toBe(SNAPSHOT_KEY);
+  test('knows each snapshot by the key the bridge stores it under', () => {
+    const names = jest.requireActual('../widget-android-names');
+    expect(names.NEXT_CLASS_SNAPSHOT_KEY).toBe(SNAPSHOT_KEY);
+    expect(names.REGISTRATION_BRIDGE_KEY).toBe(REGISTRATION_KEY);
+  });
+
+  test("the registration widget's tap opens the address the app reads", () => {
+    expect(read('components/RegistrationAndroidWidget.js')).toContain('REGISTRATION_HOST');
   });
 
   test('each refreshes as often as Android allows, and can be resized both ways', () => {
@@ -131,8 +139,9 @@ describe('the Android widget', () => {
       expect(fs.existsSync(path.join(ROOT, font))).toBe(true);
       expect(face).toContain(path.basename(font, '.ttf'));
     }
-    // The seat-watch face uses a font that is shipped too.
-    const used = read('components/SeatWatchWidget.js').match(/CormorantGaramond-\w+/g) || [];
+    // The other faces use fonts that are shipped too.
+    const used = (read('components/SeatWatchWidget.js') + read('components/RegistrationAndroidWidget.js'))
+      .match(/CormorantGaramond-\w+/g) || [];
     for (const name of used) expect(plugin[1].fonts.join(' ')).toContain(`${name}.ttf`);
   });
 

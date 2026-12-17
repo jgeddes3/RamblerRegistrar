@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Lets the app ask the phone's clock app to set an alarm before the
+       student's registration window (RegistrationAlarm). -->
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
   <application>
     <!-- Posts the registration-day countdown when its alarm fires, without
          the app running. Not exported: only this app's own alarm reaches it. -->

@@ -328,3 +328,21 @@ describe('the line under the switch', () => {
     }
   });
 });
+
+describe('a Rome Center class', () => {
+  const ROME = {
+    class_number: '5002', term_code: '1272', subject: 'FNAR', catalog_number: '342', section_number: '03',
+    title: 'Art in Rome', meeting_days: 'We', meeting_time_start: '9:00AM', meeting_time_end: '12:00PM',
+    room: 'TBA', building: 'TBA',
+  };
+  test('is written with the Rome time zone; a Chicago class has none', async () => {
+    await sync(ok(ROME, COMP170));
+    const calls = Calendar.createEventAsync.mock.calls.map(([, data]) => data);
+    const rome = calls.find((d) => d.title.startsWith('FNAR 342'));
+    expect(rome.timeZone).toBe('Europe/Rome');
+    expect(rome.endTimeZone).toBe('Europe/Rome');
+    expect(rome.startDate.toISOString()).toBe('2027-01-20T08:00:00.000Z'); // Wed 9:00 in Rome
+    const chicago = calls.find((d) => d.title.startsWith('COMP 170'));
+    expect('timeZone' in chicago).toBe(false);
+  });
+});

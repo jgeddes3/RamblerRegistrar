@@ -181,3 +181,37 @@ test('says where the walking times came from only when one is a real route', asy
     setWalkMinutesLookup(null);
   }
 });
+
+describe('a term in Rome', () => {
+  // As Firestore holds a Rome section before rooms are assigned.
+  const ROME = {
+    subject: 'FNAR', catalog_number: '342', section_number: '03', class_number: 5002, building: 'TBA', room: 'TBA',
+    meeting_days: 'We', meeting_time_start: '9:00AM', meeting_time_end: '12:00PM',
+  };
+  const HOME = { latitude: 42.0, longitude: -87.66, is_primary: true };
+
+  test('the class is pinned at the Rome Center, with no home and no Chicago numbers', async () => {
+    await render(
+      <ScheduleMapModal visible onClose={() => {}} fixedDay="We" sections={[ROME]} buildings={BUILDINGS} home={HOME} />
+    );
+    const map = mockDayMap.mock.calls.at(-1)[0];
+    expect(map.stops).toHaveLength(1);
+    expect(map.stops[0].latitude).toBeCloseTo(41.9296, 3);
+    expect(map.stops[0].longitude).toBeCloseTo(12.4376, 3);
+    expect(map.home).toBeNull();
+    expect(screen.getByText(/Rome classes meet at the John Felice Rome Center, Via Massimi 114-A/)).toBeTruthy();
+    expect(screen.queryByText(/Leave home by/)).toBeNull();
+    expect(screen.queryByText(/Add your home address/)).toBeNull();
+  });
+
+  test('a schedule with a Chicago class in it is not treated as a Rome term', async () => {
+    await render(
+      <ScheduleMapModal
+        visible onClose={() => {}} fixedDay="We"
+        sections={[ROME, { ...SECTION, meeting_days: 'We' }]} buildings={BUILDINGS} home={null}
+      />
+    );
+    expect(mockDayMap.mock.calls.at(-1)[0].stops).toHaveLength(1); // the Chicago class only
+    expect(screen.queryByText(/Rome classes meet at/)).toBeNull();
+  });
+});

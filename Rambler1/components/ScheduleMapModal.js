@@ -33,6 +33,7 @@ import { slopTo } from './ui/hitSlop';
 import DayMap from './DayMap';
 import { FONT, MAROON, STONE, NEUTRAL, FONT_SEMI, FONT_MED, DANGER, OK, WARN, MAROON_WASH, SURFACE } from '../theme';
 import Tappable from './ui/Tappable';
+import { isRomeSchedule, romeMapSections, ROME_BUILDINGS, ROME_CENTER } from '../rome-center';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 const WEEKDAYS = [
@@ -55,7 +56,7 @@ function eventTimeText(ev) {
 }
 
 const ScheduleMapModal = ({
-  visible, onClose, sections, buildings, home,
+  visible, onClose, sections: givenSections, buildings: givenBuildings, home: givenHome,
   // Home's "Map" opens this for today only: fixedDay is today's day code
   // (weekends included) and the weekday chips are hidden.
   fixedDay = null, title = 'Day Map',
@@ -73,6 +74,17 @@ const ScheduleMapModal = ({
 }) => {
   const [pickedDay, setDay] = useState('Mo');
   const day = fixedDay || pickedDay;
+
+  // A term in Rome: every class is pinned at the Rome Center (LOCUS gives no
+  // room until rooms are assigned), the Chicago buildings are left out, and
+  // nothing is worked out from the student's home, which is in Chicago.
+  const rome = useMemo(() => isRomeSchedule(givenSections), [givenSections]);
+  const sections = useMemo(
+    () => (rome ? romeMapSections(givenSections) : givenSections),
+    [rome, givenSections]
+  );
+  const buildings = rome ? ROME_BUILDINGS : givenBuildings;
+  const home = rome ? null : givenHome;
 
   const blocks = useMemo(() => sectionsToBlocks(sections || []), [sections]);
   const dayBlocks = useMemo(
@@ -187,6 +199,12 @@ const ScheduleMapModal = ({
           ) : (
             <>
               <DayMap stops={stops} home={home} extras={eventPins} />
+              {rome ? (
+                <Text style={s.mapNote}>
+                  Rome classes meet at the {ROME_CENTER.label}, {ROME_CENTER.address}. On-site
+                  classes meet around the city: their class notes in LOCUS say where.
+                </Text>
+              ) : null}
               {dayBlocks.length === 0 ? <Text style={s.noClassText}>No classes this day.</Text> : null}
 
               {/* Leave-by / wake-by (first class of the day) */}
@@ -244,7 +262,7 @@ const ScheduleMapModal = ({
                     <Text style={s.commuteSub}>Plan transit time to campus.</Text>
                   </View>
                 )
-              ) : home || dayBlocks.length === 0 ? null : (
+              ) : home || dayBlocks.length === 0 || rome ? null : (
                 <View style={s.commuteCardMuted}>
                   <Text style={s.commuteSub}>
                     Add your home address in Profile to see leave-by and wake-up times here.
@@ -449,6 +467,7 @@ const s = StyleSheet.create({
   directionsText: { fontSize: 13, fontWeight: '600', color: MAROON },
   classCode: { fontFamily: FONT_SEMI, fontSize: 17, color: '#333' },
   routedNote: { fontSize: 12, color: STONE, marginTop: 8 },
+  mapNote: { fontSize: 13, color: STONE, lineHeight: 18, marginTop: 8, marginBottom: 4 },
   classMeta: { fontSize: 13, color: STONE },
 
   noClassText: { fontFamily: FONT, fontSize: 15, color: STONE, marginBottom: 4 },

@@ -149,3 +149,15 @@ describe('requirementsLine', () => {
     expect(requirementsLine(null)).toBe('');
   });
 });
+
+describe('a LOCUS campus code settles whether a section is in Rome', () => {
+  test('a two-digit or lettered number on a Chicago campus is not a Rome section', () => {
+    expect(sectionAudience(sec({ campus: 'LSC', section_number: '03' }))).toBeNull();
+    expect(sectionAudience(sec({ campus: 'WTC', section_number: 'A03' }))).toBeNull();
+    expect(sectionAudience(sec({ campus: 'ROME', section_number: '001' }))).toBe('rome');
+  });
+  test('high-school and adult-program numbers still count with a campus code (their detail read can fail)', () => {
+    expect(sectionAudience(sec({ campus: 'OFF', section_number: '800' }))).toBe('dual-credit');
+    expect(sectionAudience(sec({ campus: 'ONLN', section_number: '700N' }))).toBe('adult');
+  });
+});

@@ -7,6 +7,7 @@ import path from 'path';
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
 import { APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND } from '../widget-bridge';
 import { SNAPSHOT_VERSION } from '../widget-snapshot';
+import { LINK_SCHEME, DAY_MAP_HOST } from '../widget-link';
 
 const ROOT = path.join(__dirname, '..');
 const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo;
@@ -78,4 +79,17 @@ test('Core stays Foundation-only so it can be tested on a Mac without the app', 
     const imports = [...fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/^import (\w+)/gm)].map((m) => m[1]);
     expect([file, imports]).toEqual([file, ['Foundation']]);
   }
+});
+
+test('the link address: one scheme in the app config, JS and the widget', () => {
+  expect(appJson.scheme).toBe(LINK_SCHEME);
+  const swift = read('targets/widget/Core/WidgetLink.swift');
+  expect(swiftString(swift, 'scheme')).toBe(LINK_SCHEME);
+  expect(swiftString(swift, 'dayMapHost')).toBe(DAY_MAP_HOST);
+  expect(read('targets/widget/NextClassWidget.swift')).toContain('.widgetURL(WidgetLink.url(for: entry.display))');
+});
+
+test('the page the link opens is registered where the link handler sends it', () => {
+  expect(read('App.js')).toContain('<Stack.Screen name="DayMap" component={DayMapScreen}');
+  expect(read('components/WidgetLinkGate.js')).toContain("navigation.navigate('More', { screen: 'DayMap'");
 });

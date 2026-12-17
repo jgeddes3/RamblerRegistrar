@@ -38,6 +38,9 @@ struct ClassDisplay: Equatable {
   let rows: [ClassRow]
   /// One short line for the Lock Screen: "COMP 271 at 10:25 AM".
   let inline: String
+  /// The weekday this class is on (1 = Sunday ... 7 = Saturday): a tap opens
+  /// that day's map in the app (Core/WidgetLink).
+  let weekday: Int
 }
 
 enum WidgetDisplay: Equatable {
@@ -157,14 +160,15 @@ enum Display {
         footnote: footnote,
         colorHex: current.block.color,
         rows: rows,
-        inline: "\(current.block.code) until \(time(current.end, calendar: calendar))")
+        inline: "\(current.block.code) until \(time(current.end, calendar: calendar))",
+        weekday: current.block.weekday)
     }
 
     // content(for:) only makes a schedule with a current or a next class.
     guard let next = s.next else {
       return ClassDisplay(
         eyebrow: "", code: "", title: "", headlineTime: "", when: "", range: "", place: "",
-        leaveLine: nil, footnote: nil, colorHex: nil, rows: [], inline: "")
+        leaveLine: nil, footnote: nil, colorHex: nil, rows: [], inline: "", weekday: 0)
     }
     let away = daysAway(next.start, from: now, calendar: calendar)
     let eyebrow = away <= 0 ? "NEXT CLASS" : dayName(next.start, from: now, calendar: calendar).uppercased()
@@ -186,6 +190,7 @@ enum Display {
       footnote: nil,
       colorHex: next.block.color,
       rows: s.later.map { row($0, calendar: calendar) },
-      inline: "\(next.block.code) \(whenPhrase(next, at: now, calendar: calendar))")
+      inline: "\(next.block.code) \(whenPhrase(next, at: now, calendar: calendar))",
+      weekday: next.block.weekday)
   }
 }

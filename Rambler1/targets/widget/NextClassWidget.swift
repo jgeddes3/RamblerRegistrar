@@ -4,6 +4,8 @@ import WidgetKit
 // The Next Class widget: what the app's snapshot says, at each moment the
 // answer changes.
 //
+// Tapping it opens the app on the day map for the class shown (WidgetLink).
+//
 // It never talks to the network or to the app. Each time WidgetKit asks, it
 // reads the snapshot once and lays out a week of entries (Core/NextClass
 // works out which class is current and next at each one). The app asks for
@@ -25,7 +27,7 @@ struct NextClassProvider: TimelineProvider {
       place: "Cuneo Hall 109", leaveLine: "Leave by 10:15 AM", footnote: nil,
       colorHex: nil,
       rows: [ClassRow(time: "2:00 PM", code: "PHIL 130", place: "Cuneo Hall", colorHex: nil)],
-      inline: "COMP 271 at 10:25 AM")))
+      inline: "COMP 271 at 10:25 AM", weekday: 2)))
 
   private static func entry(_ read: SnapshotRead, at date: Date, calendar: Calendar) -> NextClassEntry {
     let content = NextClass.content(for: read, at: date, calendar: calendar)
@@ -78,6 +80,9 @@ struct NextClassEntryView: View {
       }
     }
     .containerBackground(for: .widget) { palette.background }
+    // A tap opens the map of the day this class is on. With no class to
+    // point at (signed out, summer) there is no address: the app just opens.
+    .widgetURL(WidgetLink.url(for: entry.display))
   }
 }
 

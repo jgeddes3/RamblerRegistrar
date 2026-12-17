@@ -2,7 +2,8 @@
 // with the campus events saved for the day.
 // RNTL v14: render() is ASYNC — always `await render(...)`.
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { Linking, Platform } from 'react-native';
+import { render, screen, fireEvent } from '@testing-library/react-native';
 
 const mockDayMap = jest.fn();
 jest.mock('../components/DayMap', () => (props) => { mockDayMap(props); return null; });
@@ -85,4 +86,73 @@ test('events on a day with no classes still get the map and the list', async () 
   expect(mockDayMap.mock.calls.at(-1)[0].extras).toHaveLength(1);
   // The home-address nudge is about the first class: not shown without one.
   expect(screen.queryByText(/Add your home address/)).toBeNull();
+});
+
+// ---- arriving from the widget: the next class marked, and directions ---------
+const MONDAY_CLASSES = [
+  { subject: 'COMP', catalog_number: '271', class_number: 1, building: 'Cuneo Hall',
+    meeting_days: 'Mo', meeting_time_start: '10:25AM', meeting_time_end: '11:15AM' },
+  { subject: 'PHIL', catalog_number: '130', class_number: 2, building: 'Damen Student Center',
+    meeting_days: 'Mo', meeting_time_start: '2:00PM', meeting_time_end: '3:15PM' },
+  { subject: 'UCWR', catalog_number: '110', class_number: 3, building: 'Somewhere Unknown',
+    meeting_days: 'Mo', meeting_time_start: '4:00PM', meeting_time_end: '5:15PM' },
+];
+const monday = (h, m) => new Date(2026, 10, 2, h, m); // Mon Nov 2 2026
+const dayMap = (over = {}) => (
+  <ScheduleMapModal visible onClose={() => {}} fixedDay="Mo" sections={MONDAY_CLASSES}
+    buildings={BUILDINGS} home={null} markNext now={monday(9, 0)} {...over} />
+);
+
+test('markNext tags the next class today, and "Now" once it has started', async () => {
+  const view = await render(dayMap());
+  expect(screen.getAllByText('Next')).toHaveLength(1);
+  expect(screen.queryByText('Now')).toBeNull();
+
+  await view.rerender(dayMap({ now: monday(10, 40) }));
+  expect(screen.getByText('Now')).toBeTruthy();
+  expect(screen.queryByText('Next')).toBeNull();
+
+  // After the last class there is nothing to point at.
+  await view.rerender(dayMap({ now: monday(18, 0) }));
+  expect(screen.queryByText('Now')).toBeNull();
+  expect(screen.queryByText('Next')).toBeNull();
+});
+
+test('on another day the first class is the one marked', async () => {
+  // Saturday, looking at Monday (what the widget shows over a weekend).
+  await render(dayMap({ now: new Date(2026, 10, 7, 12, 0) }));
+  expect(screen.getAllByText('Next')).toHaveLength(1);
+});
+
+test('without markNext nothing is tagged', async () => {
+  await render(dayMap({ markNext: false }));
+  expect(screen.queryByText('Next')).toBeNull();
+});
+
+test('every class in a known building has walking directions; an unknown building has none', async () => {
+  const realOS = Platform.OS;
+  Platform.OS = 'ios';
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  try {
+    await render(dayMap());
+    expect(screen.getAllByText('Directions')).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: /Somewhere Unknown/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('link', { name: 'Walking directions to Cuneo Hall for COMP 271' }));
+    expect(Linking.openURL).toHaveBeenCalledWith('http://maps.apple.com/?daddr=42.001,-87.659&dirflg=w');
+  } finally {
+    Linking.openURL.mockRestore();
+    Platform.OS = realOS;
+  }
+});
+
+test('as a page: the same content with no title bar or Done of its own', async () => {
+  await render(dayMap({ asScreen: true }));
+  expect(screen.getByText('COMP 271')).toBeTruthy();
+  expect(screen.queryByLabelText('Close day map')).toBeNull();
+  expect(screen.queryByText('Day Map')).toBeNull();
+});
+
+test('as a page that is not visible it renders nothing', async () => {
+  await render(dayMap({ asScreen: true, visible: false }));
+  expect(screen.queryByText('COMP 271')).toBeNull();
 });

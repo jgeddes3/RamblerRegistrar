@@ -89,4 +89,30 @@ final class WidgetDisplayTests: XCTestCase {
     guard case .classInfo(let d) = Display.make(content, at: now, calendar: tokyo) else { return XCTFail("no class") }
     XCTAssertEqual(d.headlineTime, "10:25 AM")
   }
+
+  // MARK: the tap
+
+  func testATapOpensTheMapOfTheDayTheClassIsOn() throws {
+    let snapshot = try fixture()
+    // Monday morning: today's map (weekday 2).
+    let monday = try XCTUnwrap(display(snapshot, at(2026, 11, 2, 7, 0)))
+    XCTAssertEqual(monday.weekday, 2)
+    XCTAssertEqual(WidgetLink.url(for: .classInfo(monday))?.absoluteString, "ramblerregistrar://day-map?weekday=2")
+    // Monday evening the widget shows Tuesday's class: Tuesday's map.
+    let evening = try XCTUnwrap(display(snapshot, at(2026, 11, 2, 18, 0)))
+    XCTAssertEqual(WidgetLink.url(for: .classInfo(evening))?.absoluteString, "ramblerregistrar://day-map?weekday=3")
+    // In class: the day you are in.
+    let inClass = try XCTUnwrap(display(snapshot, at(2026, 11, 2, 10, 40)))
+    XCTAssertEqual(inClass.weekday, 2)
+  }
+
+  func testWithNoClassToPointAtATapJustOpensTheApp() {
+    XCTAssertNil(WidgetLink.url(for: .message(title: "No classes", detail: "No term is in session.")))
+  }
+
+  func testAnOddWeekdayFallsBackToTodaysMap() {
+    XCTAssertEqual(WidgetLink.dayMap(weekday: nil)?.absoluteString, "ramblerregistrar://day-map")
+    XCTAssertEqual(WidgetLink.dayMap(weekday: 0)?.absoluteString, "ramblerregistrar://day-map")
+    XCTAssertEqual(WidgetLink.dayMap(weekday: 9)?.absoluteString, "ramblerregistrar://day-map")
+  }
 }

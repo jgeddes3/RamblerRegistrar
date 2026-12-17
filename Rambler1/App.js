@@ -14,6 +14,8 @@ import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken 
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
+import WidgetLinkGate from './components/WidgetLinkGate';
+import DayMapScreen from './screens/DayMapScreen';
 import { AppProvider, useAppContext } from './AppContext';
 import { saveUserProfile } from './firestore-data';
 import { POLICY_VERSION } from './privacy-policy-content';
@@ -135,6 +137,8 @@ const MoreStack = () => (
     <Stack.Screen name="FastestFilling" component={FastestFillingScreen} options={{ title: 'Fills Fast' }} />
     <Stack.Screen name="BookARide" component={BookARideScreen} options={{ title: 'Book a Ride' }} />
     <Stack.Screen name="Map" component={MapScreen} options={{ title: 'Campus Map' }} />
+    {/* Where a tap on the Home Screen widget lands (WidgetLinkGate). */}
+    <Stack.Screen name="DayMap" component={DayMapScreen} options={{ title: "Today's Map" }} />
     <Stack.Screen name="Library" component={LibraryScreen} options={{ title: 'Library Hours' }} />
     <Stack.Screen name="Events" component={EventsScreen} options={{ title: 'Campus Events' }} />
     <Stack.Screen name="Phoenix" component={PhoenixScreen} options={{ title: 'Loyola Phoenix' }} />
@@ -168,6 +172,7 @@ const MainTabs = () => {
       />
       <PendingSaveBanner />
       <SeatAlertBanner />
+      <WidgetLinkGate />
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,

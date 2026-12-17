@@ -8,6 +8,8 @@
 // ride ~30 min + walks — call it 60 minutes door-to-door. CTA Red Line is
 // comparable. A gap under that is flagged impossible, not merely tight.
 
+import { sectionPlace } from './section-place';
+
 export const INTERCAMPUS_MINUTES = 60;
 export const HOME_BUFFER_MINUTES = 5; // pack up, find the room
 export const PREP_MINUTES = 30; // wake-up -> out the door
@@ -68,6 +70,21 @@ export function matchBuilding(buildings, raw) {
 export function campusOf(rawBuilding, buildings) {
   const b = matchBuilding(buildings, rawBuilding);
   return (b && b.campus) || null;
+}
+
+/**
+ * The Chicago campus a section meets on: 'LSC' | 'WTC', or null when it is
+ * somewhere else (Rome, online, a high school, Maywood, off campus) or the
+ * room does not say. LOCUS's own campus code wins when the section has one;
+ * otherwise the building is looked up in the buildings table.
+ */
+export function sectionCampusOf(section, buildings) {
+  const place = sectionPlace(section);
+  if (place === 'lsc') return 'LSC';
+  if (place === 'wtc') return 'WTC';
+  if (place) return null;
+  const campus = campusOf(section && section.building, buildings);
+  return campus === 'LSC' || campus === 'WTC' ? campus : null;
 }
 
 /**

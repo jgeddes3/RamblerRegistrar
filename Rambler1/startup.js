@@ -33,7 +33,16 @@ export const LAUNCH_SCREEN_LIMIT_MS = 15000;
  * -> { status: 'done', value } | { status: 'failed', error } | { status: 'slow' }
  * 'slow' means the limit passed; the work carries on by itself.
  */
-export function within(work, ms, timers = { setTimeout, clearTimeout }) {
+// The default timers are called as plain functions. A browser's setTimeout
+// throws "Illegal invocation" when it is called as a method of another object
+// (timers.setTimeout(...) with the raw function stored on it), which left the
+// web app on "Signing in" for good.
+const OWN_TIMERS = {
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (id) => clearTimeout(id),
+};
+
+export function within(work, ms, timers = OWN_TIMERS) {
   return new Promise((resolve) => {
     let settled = false;
     const finish = (result) => {

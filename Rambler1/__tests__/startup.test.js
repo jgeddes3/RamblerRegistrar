@@ -45,6 +45,31 @@ describe('within: a time limit on one piece of work', () => {
   });
 });
 
+describe('within: in a browser', () => {
+  // A browser's setTimeout and clearTimeout throw "Illegal invocation" unless
+  // they are called as plain functions (or on window). Node and the phone do
+  // not mind, so this stands in for the browser's rule.
+  test('the default timers are called as plain functions, never as methods of another object', async () => {
+    const realSet = global.setTimeout;
+    const realClear = global.clearTimeout;
+    const strict = (real) => function strictTimer(...args) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return real(...args);
+    };
+    global.setTimeout = strict(realSet);
+    global.clearTimeout = strict(realClear);
+    try {
+      await expect(within(async () => 'user', 1000)).resolves.toEqual({ status: 'done', value: 'user' });
+      const results = await runStartup({ signIn: async () => 'u', openCatalog: async () => 'c' });
+      expect(results.signIn.status).toBe('done');
+      expect(results.catalog.status).toBe('done');
+    } finally {
+      global.setTimeout = realSet;
+      global.clearTimeout = realClear;
+    }
+  });
+});
+
 describe('runStartup: sign in, then open the catalog', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());

@@ -23,7 +23,12 @@ import {
   sectionsToBlocks, gridBounds, findConflicts, findTightGaps,
   unscheduledSections, buildIcs,
 } from '../schedule-utils';
-import { fillWarning, requirementCoverage, coverageSummaryLine } from '../planning-insights';
+import {
+  fillWarning, requirementCoverage, coverageSummaryLine, windowFillRisk, fillStatsFromRow,
+} from '../planning-insights';
+import { useRegistrationWindow } from '../registration-window-store';
+import { WindowRiskChip } from '../components/WindowRisk';
+import WindowRiskList from '../components/WindowRiskList';
 import { campusOf } from '../commute-utils';
 import { computeGraduationOutlook } from '../graduation-outlook';
 import { buildRecommendations } from '../recommend';
@@ -496,6 +501,30 @@ const ScheduleScreen = () => {
     });
   }, [planning, sections, selectedFocus]);
 
+  // Registration-window fill risk for the classes on this schedule: one line
+  // above the grid, opening to the classes it is about. Quiet unless this is
+  // the term the student's next window is for.
+  const scheduleCourseCodes = useMemo(
+    () => [...new Set(sections.map((sec) => normCode(courseCodeOf(sec))).filter(Boolean))],
+    [sections]
+  );
+  const { window: regWindow } = useRegistrationWindow();
+  // Add-modal: the same comparison for a course that is not on the schedule
+  // yet, from the fill history already on the search row.
+  const riskForRow = useCallback(
+    (course) => {
+      try {
+        return windowFillRisk(fillStatsFromRow(course && course.fill_stats), regWindow, {
+          forTerm: TERM.code,
+        });
+      } catch (e) {
+        return null; // insights never break the schedule UI
+      }
+    },
+    [regWindow, TERM.code]
+  );
+  const pickedRisk = useMemo(() => (pickedCourse ? riskForRow(pickedCourse) : null), [pickedCourse, riskForRow]);
+
   // Section-picker header: fill-speed warning line for the picked course.
   const pickedWarning = useMemo(() => {
     try {
@@ -864,6 +893,17 @@ const ScheduleScreen = () => {
             </View>
           )}
 
+          {/* Classes that may be full by the student's registration window */}
+          <WindowRiskList
+            style={s.riskWrap}
+            codes={scheduleCourseCodes}
+            forTerm={TERM.code}
+            onOpenCourse={(code) => {
+              const section = sections.find((sec) => normCode(courseCodeOf(sec)) === code);
+              if (section) setDetailSection(section);
+            }}
+          />
+
           {/* Pacing strip: requirement coverage + graduation pace */}
           {pacing && (
             <View style={s.pacingStrip}>
@@ -1030,7 +1070,29 @@ const ScheduleScreen = () => {
               </TouchableOpacity>
               <Text style={s.pickedCode}>{pickedCourse.code}</Text>
               <Text style={s.pickedName}>{pickedCourse.name}</Text>
-              {pickedWarning && (pickedWarning.level === 'high' || pickedWarning.level === 'warn') ? (
+              {pickedRisk && pickedRisk.level !== 'open' ? (
+                <View
+                  style={[
+                    s.pickedFillWarn,
+                    pickedRisk.level === 'full' ? s.pickedFillWarnHigh : s.pickedFillWarnAmber,
+                  ]}
+                >
+                  <Ionicons
+                    name="flash"
+                    size={13}
+                    color={pickedRisk.level === 'full' ? DANGER.fg : WARN.fg}
+                    style={{ marginTop: 2 }}
+                  />
+                  <Text
+                    style={[
+                      s.pickedFillWarnText,
+                      { color: pickedRisk.level === 'full' ? DANGER.fg : WARN.fg },
+                    ]}
+                  >
+                    {pickedRisk.label} by your window. {pickedRisk.text}
+                  </Text>
+                </View>
+              ) : pickedWarning && (pickedWarning.level === 'high' || pickedWarning.level === 'warn') ? (
                 <View
                   style={[
                     s.pickedFillWarn,
@@ -1082,7 +1144,12 @@ const ScheduleScreen = () => {
               data={results}
               keyExtractor={(item) => item.code || String(item.id)}
               renderItem={({ item }) => {
-                const fw = fillWarning(toFillStats(item.fill_stats), classYear, { isHonors, isAthlete });
+                const risk = riskForRow(item);
+                // The window comparison, when there is one, replaces the
+                // general class-year badge.
+                const fw = risk
+                  ? null
+                  : fillWarning(toFillStats(item.fill_stats), classYear, { isHonors, isAthlete });
                 const counts = !!(coveredResultCodes && coveredResultCodes.has(normCode(item.code)));
                 return (
                   <TouchableOpacity style={s.courseRow} onPress={() => pickCourse(item)}>
@@ -1096,6 +1163,7 @@ const ScheduleScreen = () => {
                         </View>
                       ) : null}
                     </View>
+                    {risk && risk.level !== 'open' ? <WindowRiskChip risk={risk} /> : null}
                     {fw ? (
                       fw.level === 'info' ? (
                         <Ionicons name="flash-outline" size={15} color="#B3ABA1" />
@@ -1213,6 +1281,7 @@ const s = StyleSheet.create({
   watchBtnInner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 
   // Pacing strip (requirement coverage + graduation pace)
+  riskWrap: { marginHorizontal: 16, marginTop: 8 },
   pacingStrip: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 14, paddingVertical: 7,

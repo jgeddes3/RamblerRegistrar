@@ -156,10 +156,16 @@ export default function BackupsPanel({ visible, course, sections, term, onClose,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, schedule.status, altKey, term.code, attempt]);
 
+  // Has the registrar posted this term's sections at all? Months before
+  // registration the answer is no, and "no open section" would be noise: then
+  // the courses are listed by fill risk alone.
+  const termPosted =
+    courseSections.length > 0 || Object.values(altSections.byCode).some((rows) => rows.length > 0);
+
   // Best first. Once sections are known, a course with no open section that
   // fits is not a usable backup and is left out.
   const ranked = useMemo(() => {
-    const sectionsKnown = altSections.status === 'ready';
+    const sectionsKnown = altSections.status === 'ready' && termPosted;
     const byCode = new Map(alternatives.map((a) => [a.code, a]));
     const rows = altCodes.map((altCode) => {
       const alt = byCode.get(altCode);
@@ -176,7 +182,7 @@ export default function BackupsPanel({ visible, course, sections, term, onClose,
       };
     });
     return rankAlternatives(sectionsKnown ? rows.filter((r) => r.openFitCount > 0) : rows).slice(0, SHOWN_LIMIT);
-  }, [alternatives, altCodes, altSections, risks, schedule.sections]);
+  }, [alternatives, altCodes, altSections, termPosted, risks, schedule.sections]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const hasSchedule = schedule.sections.length > 0;
@@ -234,9 +240,11 @@ export default function BackupsPanel({ visible, course, sections, term, onClose,
                 ) : null}
                 {otherSections.length === 0 ? (
                   <Text style={s.empty}>
-                    {hasSchedule
-                      ? `No other open section of ${code} fits your schedule.`
-                      : `${code} has no other open section in ${term.label}.`}
+                    {courseSections.length === 0
+                      ? `${code} has no sections listed for ${term.label} yet.`
+                      : hasSchedule
+                        ? `No other open section of ${code} fits your schedule.`
+                        : `${code} has no other open section in ${term.label}.`}
                   </Text>
                 ) : (
                   otherSections.map(({ section, seatsOpen }) => (
@@ -301,6 +309,9 @@ export default function BackupsPanel({ visible, course, sections, term, onClose,
                   {alternatives.length > ranked.length
                     ? `${ranked.length} of ${alternatives.length} courses that meet it, least likely to be full by your window first.`
                     : 'Least likely to be full by your window first.'}
+                  {altSections.status === 'ready' && !termPosted
+                    ? ` ${term.label} sections are not posted yet, so open seats and fit are not checked.`
+                    : ''}
                 </Text>
                 {ranked.map((alt) => {
                   const fit = fitLine(alt.openFitCount);

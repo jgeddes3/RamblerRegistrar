@@ -208,6 +208,16 @@ describe('another course for the same requirement', () => {
     );
   });
 
+  it('before the term is posted, lists the courses by fill risk and says fit is unchecked', async () => {
+    getSectionsForCourses.mockResolvedValue({ 'THEO 185': [], 'PHIL 182': [], 'PHIL 284': [] });
+    await renderPanel({ sections: [] });
+    await waitFor(() => expect(screen.getByText('PHIL 181 has no sections listed for Fall 2027 yet.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Likely full')).toBeTruthy());
+    const codes = screen.getAllByText(/^(THEO 185|PHIL 182|PHIL 284)$/).map((n) => n.props.children);
+    expect(codes).toEqual(['THEO 185', 'PHIL 284', 'PHIL 182']); // open, no history, likely full
+    expect(screen.getByText(/Fall 2027 sections are not posted yet, so open seats and fit are not checked\./)).toBeTruthy();
+  });
+
   it('reports a failed requirements read and retries it', async () => {
     fetchDegreeProgress.mockResolvedValueOnce(null);
     await renderPanel();

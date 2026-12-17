@@ -53,6 +53,8 @@ On iPhone the walk times between classes (the day map's transfer check, the widg
 
 **Siri, Shortcuts and Control Center.** "What's my next class?" and "When do I leave?" are answered aloud from the same snapshot, without opening the app; "Open today's map" opens the day map. On iOS 18 a Control Center button does the same, and can be put on the Action button. The intents are in `Rambler1/targets/widget/_shared/AppIntents.swift`; the sentences Siri speaks are in `SpokenAnswers.swift` beside it, and are tested. Everything in `_shared` is compiled into both the app and the widget extension.
 
+**Testing on a phone.** `IOS_PHONE_TEST_LIST.md` is the checklist. Build with the `testflight` profile for testing: it adds a Test tools page under More that can treat a term as in session, pretend the registration window is hours away, and send a seat alert on demand (`Rambler1/test-tools.js`). The `production` profile, for the App Store, has none of it.
+
 **Tests**
 
 ```

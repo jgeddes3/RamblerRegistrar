@@ -6,17 +6,26 @@
 // A failed read is not an empty schedule, so the answer says which it was:
 //   { state: 'summer' }                          no term is in session
 //   { state: 'failed' }                          a read failed: change nothing
-//   { state: 'ok', term, sections, buildings }   sections is [] for no schedule
+//   { state: 'ok', term, dates, sections, buildings }
+// sections is [] for no schedule. dates is { start, end }, roughly when the
+// term's classes run (term.js termDatesFor), or null for a term it can't date.
+//
+// In a test build a tester can ask for a chosen term to be treated as in
+// session (test-tools.js); the term and its dates then come from there.
+// In the store app that never applies.
 
-import { inSessionTermFor } from './term';
+import { inSessionTermFor, termDatesFor } from './term';
+import { pretendTerm } from './test-tools';
 
 /**
  * api: { fetchSchedule, getSectionsByClassNumbers, fetchBuildings } from
  * firestore-data. Never throws.
  */
 export async function loadInSessionSchedule({ uid, api, now = new Date() } = {}) {
-  const term = inSessionTermFor(now);
+  const pretend = pretendTerm(now);
+  const term = pretend ? { code: pretend.code, label: pretend.label } : inSessionTermFor(now);
   if (!term) return { state: 'summer' };
+  const dates = pretend ? pretend.dates : termDatesFor(term);
   if (!uid || !api) return { state: 'failed' };
   try {
     let ids;
@@ -26,7 +35,7 @@ export async function loadInSessionSchedule({ uid, api, now = new Date() } = {})
     } catch (e) {
       return { state: 'failed' };
     }
-    if (ids.length === 0) return { state: 'ok', term, sections: [], buildings: [] };
+    if (ids.length === 0) return { state: 'ok', term, dates, sections: [], buildings: [] };
     // Both resolve [] when the read fails, and a schedule with ids has rows.
     const [sections, buildings] = await Promise.all([
       api.getSectionsByClassNumbers(term.code, ids),
@@ -35,7 +44,7 @@ export async function loadInSessionSchedule({ uid, api, now = new Date() } = {})
     if (!sections || sections.length === 0 || !buildings || buildings.length === 0) {
       return { state: 'failed' };
     }
-    return { state: 'ok', term, sections, buildings };
+    return { state: 'ok', term, dates, sections, buildings };
   } catch (e) {
     return { state: 'failed' };
   }

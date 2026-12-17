@@ -75,7 +75,9 @@ export function buildWidgetSnapshot({ loaded, home, now = new Date() } = {}) {
   if (loaded.state === 'summer') return { ...base, term: null, blocks: [], leaveBy: {} };
 
   const { term, sections, buildings } = loaded;
-  const dates = termDatesFor(term);
+  // The loader says when the term runs; an answer without dates (an older
+  // caller, a test) falls back to the calendar's.
+  const dates = loaded.dates !== undefined ? loaded.dates : termDatesFor(term);
   const all = sectionsToBlocks(sections || []);
 
   // Block key -> how to reach it from the class before it that day.

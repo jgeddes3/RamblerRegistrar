@@ -299,3 +299,23 @@ test('walking times that arrive during a sync do not start a second one', async 
   jest.useRealTimers();
   await act(async () => { finish(); });
 });
+
+// ---- the tester's switch (test builds only) ---------------------------------------
+test('choosing a term to pretend (test builds) rebuilds the reminders and the widget', async () => {
+  const { __setTestToolsForTests, setPretendTerm } = require('../test-tools');
+  __setTestToolsForTests({ enabled: true });
+  try {
+    mockWidgetSupported = true;
+    mockWidgetRefresh.mockResolvedValue('written');
+    const view = await render(<DeviceScheduleGate />);
+    await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(1));
+    await act(async () => { setPretendTerm('1272'); });
+    await view.rerender(<DeviceScheduleGate />);
+    await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(2));
+    // The shared loader now reads the pretend term's schedule.
+    await lastWidgetCall().load();
+    expect(fetchSchedule).toHaveBeenLastCalledWith('u1', '1272');
+  } finally {
+    __setTestToolsForTests({ enabled: false });
+  }
+});

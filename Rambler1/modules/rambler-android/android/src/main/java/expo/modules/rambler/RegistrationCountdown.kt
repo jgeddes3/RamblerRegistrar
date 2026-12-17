@@ -16,8 +16,8 @@ import org.json.JSONObject
 
 /**
  * The registration-day notification: pinned, counting down to the moment the
- * student's window opens, with their classes in the order to register and a
- * button to LOCUS.
+ * student's window opens, with their classes in the order to register, a
+ * button to LOCUS, and one that sets a clock alarm ten minutes ahead.
  *
  * The words and the order come from JS (registration-day.js). What is native
  * here is what JS cannot do: a countdown that ticks without the app running
@@ -171,6 +171,12 @@ object RegistrationCountdown {
       .setChronometerCountDown(!open)
       .setTimeoutAfter(keepUntil - now)
       .addAction(0, "Open LOCUS", locus)
+    // Before it opens: one tap sets a clock alarm for ten minutes ahead of the
+    // window. Only while such an alarm would ring on the right day.
+    val alarm = RegistrationAlarm.intentBefore(content.opensAtMs, content.title, now)
+    if (!open && alarm != null) {
+      builder.addAction(0, "Set alarm", PendingIntent.getActivity(context, 3, alarm, immutable))
+    }
     if (launch != null) {
       builder.setContentIntent(PendingIntent.getActivity(context, 0, launch, immutable))
     }

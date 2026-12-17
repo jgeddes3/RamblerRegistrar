@@ -46,6 +46,18 @@ class RamblerAndroidModule : Module() {
       RegistrationCountdown.stored(context)?.toJson()
     }
 
+    // Ask the phone's clock app for an alarm (registration-alarm.js).
+    // -> false when nothing on the phone takes alarms.
+    AsyncFunction("setClockAlarm") { hour: Int, minute: Int, label: String ->
+      try {
+        val intent = RegistrationAlarm.intent(hour, minute, label)
+        (appContext.currentActivity ?: context).startActivity(intent)
+        true
+      } catch (e: android.content.ActivityNotFoundException) {
+        false
+      }
+    }
+
     // What the Quick Settings tile should show (seat-alerts-pause.js).
     AsyncFunction("setSeatAlertsTile") { signedIn: Boolean, paused: Boolean, watching: Int ->
       SeatAlertsTile.save(context, SeatAlertsTile.State(signedIn, paused, watching))

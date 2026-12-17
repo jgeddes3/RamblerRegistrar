@@ -10,7 +10,7 @@
 // it has classes, otherwise the term's entry in the multi-year plan.
 
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAppContext } from '../AppContext';
 import { fetchSchedule, getSectionsByClassNumbers, fetchPlans } from '../firestore-data';
@@ -19,9 +19,19 @@ import { formatWindow, registrationTermLabel } from '../registration-window';
 import { normCode } from '../plan-utils';
 import WindowRiskList from './WindowRiskList';
 import BackupsPanel from './BackupsPanel';
-import { FONT, FONT_SEMI, INK, STONE } from '../theme';
+import { registrationAlarm, setClockAlarm, clockAlarmSupported } from '../registration-alarm';
+import { useToast } from './ui/Toast';
+import { FONT, FONT_SEMI, INK, STONE, MAROON } from '../theme';
 
 export const REGISTRATION_CARD_LEAD_DAYS = 30;
+
+// What to say after asking the clock app for an alarm, by setClockAlarm's result.
+export const ALARM_MESSAGES = {
+  set: (time) => `Alarm set for ${time} in your clock app.`,
+  'no-clock-app': () => 'No clock app on this phone takes alarms.',
+  failed: () => "Couldn't set the alarm. Set one in your clock app instead.",
+  unsupported: () => "Couldn't set the alarm. Set one in your clock app instead.",
+};
 const DAY_MS = 86400000;
 
 /** "Today", "Tomorrow", or "In 12 days", by calendar day. */
@@ -40,6 +50,7 @@ export default function RegistrationCard({ eyebrowStyle, cardStyle }) {
   const [now] = useState(() => new Date());
   const [codes, setCodes] = useState(null); // null = not loaded yet
   const [backupCode, setBackupCode] = useState(null);
+  const toast = useToast();
 
   const show =
     !!window && !window.hasOpened && window.opensAt - now <= REGISTRATION_CARD_LEAD_DAYS * DAY_MS;
@@ -71,6 +82,17 @@ export default function RegistrationCard({ eyebrowStyle, cardStyle }) {
   if (!show) return null;
   const term = registrationTermLabel(termCode);
 
+  // Android, the last day before the window: a real alarm in the clock app,
+  // ten minutes ahead. Worked out afresh each render, because it stops being
+  // offered once that time has passed (registration-alarm.js says why).
+  const alarm = clockAlarmSupported()
+    ? registrationAlarm({ opensAt: window.opensAt, termLabel: term, now: new Date() })
+    : null;
+  const onSetAlarm = async () => {
+    const result = await setClockAlarm(alarm);
+    toast.show({ message: (ALARM_MESSAGES[result] || ALARM_MESSAGES.failed)(alarm.timeText) });
+  };
+
   return (
     <>
       <Text accessibilityRole="header" style={eyebrowStyle}>Registration</Text>
@@ -89,6 +111,11 @@ export default function RegistrationCard({ eyebrowStyle, cardStyle }) {
         />
         {codes && codes.length === 0 ? (
           <Text style={s.meta}>Nothing on your {term} schedule or plan yet.</Text>
+        ) : null}
+        {alarm ? (
+          <TouchableOpacity style={s.alarm} onPress={onSetAlarm} accessibilityRole="button">
+            <Text style={s.alarmText}>Set a phone alarm for {alarm.timeText}</Text>
+          </TouchableOpacity>
         ) : null}
       </View>
       {backupCode ? (
@@ -110,4 +137,6 @@ const s = StyleSheet.create({
   when: { fontFamily: FONT_SEMI, fontSize: 22, color: INK, marginTop: 2 },
   meta: { fontSize: 13, color: STONE, marginTop: 4, lineHeight: 18 },
   risk: { marginTop: 10 },
+  alarm: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 6 },
+  alarmText: { fontSize: 15, fontWeight: '600', color: MAROON, textDecorationLine: 'underline' },
 });

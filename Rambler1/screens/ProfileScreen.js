@@ -16,13 +16,15 @@ import { filterCourses, setCourseSelected } from '../course-list';
 import { afterModalDismiss } from '../modal-sequencing';
 import { STONE, INK, DANGER, FONT_SEMI, FONT, FONT_MED, MAROON } from '../theme';
 import { slopTo } from '../components/ui/hitSlop';
+import { RegistrationWindowBlock, RegistrationWindowPanel } from '../components/RegistrationWindow';
+import { REGISTRATION_WINDOW_KEY } from '../registration-window-store';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 
 // What this phone keeps for an account, removed when the account is deleted:
-// Search's recent searches, any signup details still waiting to save, and
-// the campus events added to "my day".
-const LOCAL_ACCOUNT_KEYS = ['@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY];
+// Search's recent searches, any signup details still waiting to save, the
+// campus events added to "my day", and the registration time they entered.
+const LOCAL_ACCOUNT_KEYS = ['@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY, REGISTRATION_WINDOW_KEY];
 const clearAccountLocalData = () => AsyncStorage.multiRemove(LOCAL_ACCOUNT_KEYS);
 
 // One row of the Courses Taken list. Memoized: with ~2,000 courses a tap
@@ -612,6 +614,11 @@ const ProfileScreen = ({ visible, onClose }) => {
     );
   }
 
+  // ==================== REGISTRATION WINDOW MODE ====================
+  if (mode === 'registrationWindow') {
+    return <RegistrationWindowPanel visible={visible} onBack={() => setMode('profile')} />;
+  }
+
   // ==================== SELECT COURSES MODE ====================
   if (mode === 'selectCourses') {
     return (
@@ -780,6 +787,10 @@ const ProfileScreen = ({ visible, onClose }) => {
                 />
               </View>
             </View>
+
+            {/* When this student's registration window opens. Fill warnings
+                across the app are measured against this time. */}
+            <RegistrationWindowBlock onEdit={() => setMode('registrationWindow')} />
 
             {/* Privacy — the data-sale opt-out the Privacy Policy and Terms
                 describe. ON = excluded from every third-party sale/share

@@ -118,3 +118,42 @@ test("the registration widget's tap address is one the app reads", () => {
   expect(swiftString(swift, 'registrationHost')).toBe(REGISTRATION_HOST);
   expect(read('targets/widget/RegistrationWidget.swift')).toContain('.widgetURL(WidgetLink.registration)');
 });
+
+// ---- the registration countdown (Live Activity) -----------------------------------
+test('the countdown\'s attributes are the same in the app\'s module and in the widget', () => {
+  // iOS matches the two by type name; the fields must match too, or the
+  // widget can't read what the app started.
+  const between = (source) => {
+    const m = source.match(/\/\/ ---- identical from here ----([\s\S]*?)\/\/ ---- identical to here ----/);
+    return m ? m[1] : null;
+  };
+  const inModule = between(read('modules/rambler-widget-bridge/ios/RegistrationActivityAttributes.swift'));
+  const inWidget = between(read('targets/widget/RegistrationActivityAttributes.swift'));
+  expect(inModule).toContain('struct RegistrationActivityAttributes: ActivityAttributes');
+  expect(inWidget).toBe(inModule);
+});
+
+test('the countdown is offered by the widget bundle and allowed by the app config', () => {
+  expect(read('targets/widget/RamblerWidgetBundle.swift')).toContain('RegistrationLiveActivity()');
+  expect(appJson.ios.infoPlist.NSSupportsLiveActivities).toBe(true);
+  const module = read('modules/rambler-widget-bridge/ios/RamblerWidgetBridgeModule.swift');
+  for (const fn of ['startRegistrationCountdown', 'endRegistrationCountdown']) {
+    expect(module).toContain(`AsyncFunction("${fn}")`);
+  }
+});
+
+test('what the native side decodes is what registration-activity.js sends', () => {
+  // eslint-disable-next-line global-require
+  const { countdownPlan } = require('../registration-activity');
+  const opensAt = new Date(Date.now() + 3600 * 1000).toISOString();
+  const { payload } = countdownPlan({
+    term: { label: 'Fall 2027' }, opensAt, source: 'yours',
+    classes: [{ code: 'COMP 271', section: '002', classNumber: '4821' }],
+  });
+  const swift = read('modules/rambler-widget-bridge/ios/RegistrationCountdownActivity.swift');
+  const decodable = swift.match(/struct Payload: Decodable \{([\s\S]*?)\n    struct Row/)[1];
+  const fields = [...decodable.matchAll(/let (\w+):/g)].map((m) => m[1]).sort();
+  expect(fields).toEqual(Object.keys(payload).sort());
+  const rowFields = [...swift.match(/struct Row: Decodable \{([\s\S]*?)\}/)[1].matchAll(/let (\w+):/g)].map((m) => m[1]).sort();
+  expect(rowFields).toEqual(Object.keys(payload.rows[0]).sort());
+});

@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "test": "jest",
     "test:swift": "swift test --package-path targets",
-    "widget:preview": "mkdir -p targets/.build/preview && xcrun swiftc -O -o targets/.build/preview/render targets/widget-preview/main.swift targets/widget/Core/*.swift targets/widget/Palette.swift targets/widget/NextClassViews.swift targets/widget/RegistrationViews.swift && targets/.build/preview/render __tests__/fixtures/widget-snapshot-v1.json targets/.build/preview __tests__/fixtures/registration-snapshot-v1.json"
+    "widget:preview": "mkdir -p targets/.build/preview && xcrun swiftc -O -o targets/.build/preview/render targets/widget-preview/main.swift targets/widget/Core/*.swift targets/widget/Palette.swift targets/widget/NextClassViews.swift targets/widget/RegistrationViews.swift targets/widget/RegistrationActivityViews.swift && targets/.build/preview/render __tests__/fixtures/widget-snapshot-v1.json targets/.build/preview __tests__/fixtures/registration-snapshot-v1.json"
   },
   "jest": {
     "preset": "jest-expo",

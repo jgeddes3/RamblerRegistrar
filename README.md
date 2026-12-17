@@ -45,6 +45,8 @@ A "Next Class" widget for the Home Screen and Lock Screen: the next class, where
 
 A second widget, "Registration", counts down to the student's registration time and lists the classes to sign up for, the ones most likely to be full first, with the class numbers LOCUS asks for. Its data comes from `Rambler1/registration-plan.js`; its Swift is in the same folder as the Next Class widget's.
 
+In the last two hours before the window, the same information also appears by itself on the Lock Screen and in the Dynamic Island as a running countdown (a Live Activity), then reads "Open now". The app asks iOS for it on any visit in the week before (`Rambler1/registration-activity.js`). On iOS 26 and later iOS starts it at the right time; on earlier versions it appears only if the app is opened in those last two hours.
+
 There is no `ios/` folder in the repo. `expo prebuild` generates the Xcode project, and `@bacons/apple-targets` adds the widget target to it from `Rambler1/targets/widget`.
 
 **Tests**

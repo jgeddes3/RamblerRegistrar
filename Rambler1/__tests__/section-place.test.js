@@ -13,18 +13,18 @@ describe('sectionAudience', () => {
     expect(sectionAudience(sec())).toBeNull();
     expect(sectionAudience(sec({ section_number: '01E' }))).toBeNull(); // engaged learning, Chicago
     expect(sectionAudience(sec({ section_number: '1WE' }))).toBeNull();
-    expect(sectionAudience(sec({ restriction: 'Restricted to 4 Year BSN Students' }))).toBeNull();
+    expect(sectionAudience(sec({ requirements: 'Restricted to 4 Year BSN Students' }))).toBeNull();
     expect(sectionAudience(null)).toBeNull();
   });
 
   test('what LOCUS says wins: campus and the "Restricted to" line', () => {
     expect(sectionAudience(sec({ campus: 'ROME', section_number: 'A03' }))).toBe('rome');
-    expect(sectionAudience(sec({ restriction: 'Restricted to Rome Center students' }))).toBe('rome');
-    expect(sectionAudience(sec({ restriction: 'Restricted to Dual Credit-St. Ignatius Prep students' }))).toBe('dual-credit');
+    expect(sectionAudience(sec({ requirements: 'Restricted to Rome Center students' }))).toBe('rome');
+    expect(sectionAudience(sec({ requirements: 'Restricted to Dual Credit-St. Ignatius Prep students' }))).toBe('dual-credit');
     expect(sectionAudience(sec({
-      restriction: 'Restricted to students in the School of Continuing & Professional Studies. Co-requisite: GNUR 157L',
+      requirements: 'Restricted to students in the School of Continuing & Professional Studies. Co-requisite: GNUR 157L',
     }))).toBe('adult');
-    expect(sectionAudience(sec({ restriction: 'Restricted to SCPS students only.' }))).toBe('adult');
+    expect(sectionAudience(sec({ requirements: 'Restricted to SCPS students only.' }))).toBe('adult');
   });
 
   test('older data: the section number and the room carry the mark', () => {
@@ -94,5 +94,58 @@ describe('canTake and sectionsFor', () => {
     expect(canTake(rome, 'something')).toBe(false);
     expect(canTake(chicago, undefined)).toBe(true);
     expect(sectionsFor(null)).toEqual([]);
+  });
+});
+
+describe('whereLine', () => {
+  const { whereLine } = require('../section-place');
+  test('a Chicago room reads as LOCUS gives it, without the building twice', () => {
+    expect(whereLine(sec())).toBe('Cuneo Hall - Room 117');
+    expect(whereLine(sec({ building: 'Life Science Building-Room 115', room: 'Life Science Building-Room 115' })))
+      .toBe('Life Science Building-Room 115');
+    expect(whereLine(sec({ building: 'Cuneo Hall', room: '117' }))).toBe('Cuneo Hall 117');
+    expect(whereLine(sec({ building: 'TBA', room: 'TBA' }))).toBe('TBA');
+    expect(whereLine(sec({ building: 'See Notes', room: 'See Notes' }))).toBe('See Notes');
+    expect(whereLine(sec({ building: '', room: '' }))).toBe('');
+    expect(whereLine(null)).toBe('');
+  });
+  test('a Rome section leads with the Rome Center, room or not', () => {
+    expect(whereLine(sec({ section_number: '03', building: 'TBA', room: 'TBA' }))).toBe('Rome Center');
+    expect(whereLine(sec({ section_number: '2W', building: 'JFRC Main', room: 'JFRC Main - Sala 6' })))
+      .toBe('Rome Center, JFRC Main - Sala 6');
+    expect(whereLine(sec({ campus: 'ROME', section_number: 'A03', building: 'TBA', room: 'TBA' }))).toBe('Rome Center');
+  });
+  test('online, Maywood, off-campus and high-school sections say where they are', () => {
+    expect(whereLine(sec({ building: 'Online\nOnline', room: 'Online\nOnline' }))).toBe('Online');
+    expect(whereLine(sec({ campus: 'ONLN', building: 'TBA', room: 'TBA' }))).toBe('Online');
+    expect(whereLine(sec({ campus: 'LUMC', building: 'MNSON', room: 'MNSON - Room 2512A' })))
+      .toBe('Maywood campus, MNSON - Room 2512A');
+    expect(whereLine(sec({ campus: 'LUMC', building: 'TBA', room: 'TBA' }))).toBe('Maywood campus');
+    expect(whereLine(sec({ building: 'Off Campus', room: 'Off Campus' }))).toBe('Off campus');
+    expect(whereLine(sec({ campus: 'OFF', building: 'TBA', room: 'TBA', location: 'Hines VA Hospital' })))
+      .toBe('Off campus, Hines VA Hospital');
+    expect(whereLine(sec({ section_number: '800', building: 'TBA', room: 'TBA' }))).toBe('Partner high school');
+    expect(whereLine(sec({
+      section_number: '800', campus: 'OFF', location: 'St. Ignatius Coll Prep High Sc', building: 'TBA', room: 'TBA',
+      requirements: 'Restricted to Dual Credit-St. Ignatius Prep students',
+    }))).toBe('St. Ignatius Coll Prep High Sc');
+  });
+});
+
+describe('requirementsLine', () => {
+  const { requirementsLine } = require('../section-place');
+  test("LOCUS's own line is used when the section has one", () => {
+    expect(requirementsLine(sec({ requirements: 'Restricted to 4 Year BSN Students Co-requisite: GNUR 238' })))
+      .toBe('Restricted to 4 Year BSN Students Co-requisite: GNUR 238');
+  });
+  test('older data: the group the section belongs to gives the restriction', () => {
+    expect(requirementsLine(sec({ section_number: '03', building: 'TBA' }))).toBe('Restricted to Rome Center students');
+    expect(requirementsLine(sec({ section_number: '800' }))).toBe('Restricted to dual-credit high school students');
+    expect(requirementsLine(sec({ section_number: '700N' })))
+      .toBe('Restricted to School of Continuing and Professional Studies students');
+  });
+  test('an ordinary section has none', () => {
+    expect(requirementsLine(sec())).toBe('');
+    expect(requirementsLine(null)).toBe('');
   });
 });

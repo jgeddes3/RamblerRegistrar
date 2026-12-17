@@ -38,7 +38,7 @@ import ScheduleGrid from '../components/ScheduleGrid';
 import ErrorState from '../components/ErrorState';
 import RegisterInLocus from '../components/RegisterInLocus';
 import GenerateScheduleModal from '../components/GenerateScheduleModal';
-import { sectionsFor, hiddenSummary } from '../section-place';
+import { sectionsFor, hiddenSummary, whereLine } from '../section-place';
 import { useStudentKind } from '../student-kind';
 import ScheduleMapModal from '../components/ScheduleMapModal';
 import CourseDetailModal from '../CourseDetailModal';
@@ -231,8 +231,8 @@ const ModalSectionRow = ({ section, added, adding, busy, onPress, watching, canW
           {section.enrollment_total}/{section.enrollment_cap} seats
         </Text>
       ) : null}
-      {section.building ? (
-        <Text style={s.sectionRoom} numberOfLines={1}>{section.room || section.building}</Text>
+      {whereLine(section) ? (
+        <Text style={s.sectionRoom} numberOfLines={1}>{whereLine(section)}</Text>
       ) : null}
     </View>
     {isWatchable(section) ? (

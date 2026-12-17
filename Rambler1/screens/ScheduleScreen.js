@@ -29,7 +29,9 @@ import {
 import { useRegistrationWindow } from '../registration-window-store';
 import { WindowRiskChip } from '../components/WindowRisk';
 import WindowRiskList from '../components/WindowRiskList';
-import { campusOf } from '../commute-utils';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { campusOf, routedWalkMinutes } from '../commute-utils';
+import { useWalkTimes, walkPairsFor } from '../walk-times';
 import { computeGraduationOutlook } from '../graduation-outlook';
 import { buildRecommendations } from '../recommend';
 import ScheduleGrid from '../components/ScheduleGrid';
@@ -103,6 +105,10 @@ function makeWalkMinutes(buildings) {
       !Number.isFinite(a.latitude) || !Number.isFinite(a.longitude) ||
       !Number.isFinite(b.latitude) || !Number.isFinite(b.longitude)
     ) return null;
+    // The real walk from Apple Maps when the phone has it (walk-times.js);
+    // otherwise the straight-line estimate.
+    const routed = routedWalkMinutes(a, b);
+    if (routed != null) return routed;
     const meters = haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude) * 1.3;
     return Math.round(meters / 80);
   };
@@ -402,7 +408,13 @@ const ScheduleScreen = () => {
   const bounds = useMemo(() => gridBounds(blocks), [blocks]);
   const conflicts = useMemo(() => findConflicts(blocks), [blocks]);
   const unscheduled = useMemo(() => unscheduledSections(sections), [sections]);
-  const walkMinutes = useMemo(() => makeWalkMinutes(buildings), [buildings]);
+  // Ask Apple Maps about this schedule's walks (iPhone only; a no-op
+  // elsewhere). walkTimes changes when answers arrive, so the warnings below
+  // are worked out again with them.
+  const walkPairs = useMemo(() => walkPairsFor({ sections, buildings }), [sections, buildings]);
+  const walkTimes = useWalkTimes(walkPairs, AsyncStorage);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const walkMinutes = useMemo(() => makeWalkMinutes(buildings), [buildings, walkTimes]);
   // Generator personalization (F-HI4): null until buildings load so the
   // generator just skips campus scoring instead of resolving everything null.
   const sectionCampus = useMemo(

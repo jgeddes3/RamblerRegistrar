@@ -17,6 +17,7 @@ import {
   calendarStatusLine, calendarSupported,
 } from '../calendar-sync';
 import { LEAD_MINUTES } from '../leave-by';
+import { WALK_TIMES_KEY } from '../walk-times';
 import { geocodeAddress, suggestAddresses } from '../campus-api';
 import showAlert from '../alert';
 import { canEditProfile, programEdit, minorToggleEdit, priorityEdit } from '../profile-edits';
@@ -33,11 +34,13 @@ const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight ||
 // What this phone keeps for an account, removed when the account is deleted:
 // Search's recent searches, any signup details still waiting to save, the
 // campus events added to "my day", the leave-by reminders choice, the
-// registration time they entered, whether seat alerts are paused, and the
-// calendar choice (the calendar itself stays on the phone: it is theirs).
+// registration time they entered, whether seat alerts are paused, the
+// walking times learned from Apple Maps, and the calendar choice (the
+// calendar itself stays on the phone: it is theirs).
 const LOCAL_ACCOUNT_KEYS = [
   '@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY, LEAVE_BY_PREF_KEY,
-  REGISTRATION_WINDOW_KEY, SEAT_ALERTS_PAUSED_KEY, CALENDAR_PREF_KEY,
+  REGISTRATION_WINDOW_KEY, SEAT_ALERTS_PAUSED_KEY,
+  WALK_TIMES_KEY, CALENDAR_PREF_KEY,
 ];
 const clearAccountLocalData = () => AsyncStorage.multiRemove(LOCAL_ACCOUNT_KEYS);
 

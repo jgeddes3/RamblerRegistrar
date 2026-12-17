@@ -11,6 +11,7 @@
 //   - the reminders switch in Profile,
 //   - the home address,
 //   - the schedule (firestore-data tells it after every schedule write),
+//   - real walking times arriving from Apple Maps (walk-times.js),
 //   - and when the app comes back to the foreground, at most every few hours:
 //     reminders are only set a few weeks ahead, so they need topping up, and
 //     a section's time can change in LOCUS.
@@ -27,11 +28,18 @@ import {
 import { useLeaveBy, hydrateLeaveBy, refreshLeaveByReminders } from '../leave-by-reminders';
 import { loadInSessionSchedule, once } from '../in-session-schedule';
 import { refreshWidgetSnapshot, widgetSupported } from '../widget-bridge';
+import { ensureWalkTimes, walkPairsFor, subscribeWalkTimes } from '../walk-times';
 
 const API = { fetchSchedule, getSectionsByClassNumbers, fetchBuildings };
 
 export const FOREGROUND_RESYNC_MS = 6 * 60 * 60 * 1000;
 export const SCHEDULE_SETTLE_MS = 1500; // several quick edits make one sync
+// How long a sync waits for Apple Maps' walking times before going ahead
+// with estimates. Answers that arrive later trigger another sync.
+export const WALK_TIMES_WAIT_MS = 6000;
+
+const settleWithin = (promise, ms) =>
+  Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]).catch(() => {});
 
 export default function DeviceScheduleGate() {
   const { user, authLoading, userLocations, profileStatus } = useAppContext();
@@ -50,16 +58,33 @@ export default function DeviceScheduleGate() {
   homeRef.current = home;
 
   const lastSyncRef = useRef(0);
+  const syncingRef = useRef(false);
   const sync = useCallback(async () => {
     lastSyncRef.current = Date.now();
-    // One read, shared; never started if neither side asks for it.
-    const load = once(() => loadInSessionSchedule({ uid, api: API }));
-    const [reminders, widget] = await Promise.all([
-      refreshLeaveByReminders({ uid, enabled, home: homeRef.current, load }),
-      refreshWidgetSnapshot({ uid, home: homeRef.current, load }),
-    ]);
-    // A failed sync should not hold off the next foreground retry.
-    if ((reminders && reminders.state === 'failed') || widget === 'failed') lastSyncRef.current = 0;
+    syncingRef.current = true;
+    try {
+      // One read, shared; never started if neither side asks for it. Once
+      // the schedule is in, its walks are looked up in Apple Maps (iPhone
+      // only) so the reminders and the widget are built on real times.
+      const load = once(async () => {
+        const loaded = await loadInSessionSchedule({ uid, api: API });
+        if (loaded && loaded.state === 'ok' && loaded.sections.length > 0) {
+          const pairs = walkPairsFor({
+            sections: loaded.sections, buildings: loaded.buildings, home: homeRef.current,
+          });
+          await settleWithin(ensureWalkTimes(pairs, { storage: AsyncStorage }), WALK_TIMES_WAIT_MS);
+        }
+        return loaded;
+      });
+      const [reminders, widget] = await Promise.all([
+        refreshLeaveByReminders({ uid, enabled, home: homeRef.current, load }),
+        refreshWidgetSnapshot({ uid, home: homeRef.current, load }),
+      ]);
+      // A failed sync should not hold off the next foreground retry.
+      if ((reminders && reminders.state === 'failed') || widget === 'failed') lastSyncRef.current = 0;
+    } finally {
+      syncingRef.current = false;
+    }
   }, [uid, enabled]);
 
   // Read this account's choice once auth has settled.
@@ -82,6 +107,23 @@ export default function DeviceScheduleGate() {
     if (!follows) return undefined;
     let timer = null;
     const stop = subscribeScheduleChanges(() => {
+      clearTimeout(timer);
+      timer = setTimeout(sync, SCHEDULE_SETTLE_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [follows, sync]);
+
+  // Walking times arrived after a sync had already gone ahead without them
+  // (or from another screen): build the reminders and the widget again.
+  // Ones that arrive during a sync are already part of it.
+  useEffect(() => {
+    if (!follows) return undefined;
+    let timer = null;
+    const stop = subscribeWalkTimes(() => {
+      if (syncingRef.current) return;
       clearTimeout(timer);
       timer = setTimeout(sync, SCHEDULE_SETTLE_MS);
     });

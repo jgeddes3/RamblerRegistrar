@@ -3,7 +3,7 @@
 // until everything is filled.
 // Returns {} when the form is complete; otherwise only the fields that fail.
 
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const MIN_PASSWORD = 6; // Firebase Auth's minimum
 
 export function validateSignup({ year, classYear, email, password, termsAccepted, policyAccepted } = {}) {

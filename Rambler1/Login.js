@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View, Text, TouchableOpacity } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadDraft, resumeRoutes, clearDraft } from './onboarding';
-import { signIn } from './auth';
+import { signIn, sendPasswordReset } from './auth';
+import { requestPasswordReset } from './password-reset';
 import { useAppContext } from './AppContext';
 import PrivacyPolicyModal from './components/PrivacyPolicyModal';
 import { TERMS_TITLE, TERMS_SECTIONS } from './terms-content';
@@ -10,14 +11,18 @@ import BackgroundImage from './styleComponents/BackgroundImage';
 import LogoImage from './styleComponents/LogoImage1';
 import CustomButton from './styleComponents/customButton1';
 import TextField from './components/ui/TextField';
+import Tappable from './components/ui/Tappable';
 import TitleText1 from './styleComponents/TitleTextP1';
-import { FONT, MAROON } from './theme';
+import { FONT, FONT_MED, MAROON, SURFACE, OK, INK } from './theme';
 
 const Login = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  // "Forgot password": the answer once the reset email has been asked for.
+  const [resetNote, setResetNote] = useState('');
+  const [resetting, setResetting] = useState(false);
   const [policyVisible, setPolicyVisible] = useState(false);
   const [termsVisible, setTermsVisible] = useState(false);
   const passwordRef = useRef(null);
@@ -58,7 +63,26 @@ const Login = ({ navigation }) => {
     AccessibilityInfo.announceForAccessibility?.(message);
   };
 
+  // Emails a link to choose a new password to the address in the Email box.
+  // The page says the same thing whether or not an account uses that address
+  // (password-reset.js).
+  const handleForgotPassword = async () => {
+    if (resetting) return;
+    setErrorMessage('');
+    setResetNote('');
+    setResetting(true);
+    const { state, message } = await requestPasswordReset(email, sendPasswordReset);
+    setResetting(false);
+    if (state === 'sent') {
+      setResetNote(message);
+      AccessibilityInfo.announceForAccessibility?.(message);
+    } else {
+      fail(message);
+    }
+  };
+
   const handleLogin = async () => {
+    setResetNote('');
     if (!email || !password) {
       fail('Please enter email and password');
       return;
@@ -102,7 +126,7 @@ const Login = ({ navigation }) => {
           label="Email"
           style={{ marginBottom: 15 }}
           value={email}
-          onChangeText={(text) => { setEmail(text); setErrorMessage(''); }}
+          onChangeText={(text) => { setEmail(text); setErrorMessage(''); setResetNote(''); }}
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
@@ -123,11 +147,41 @@ const Login = ({ navigation }) => {
           returnKeyType="go"
           onSubmitEditing={handleLogin}
         />
+        <Tappable
+          onPress={handleForgotPassword}
+          disabled={resetting}
+          busy={resetting}
+          accessibilityLabel="Forgot password: email me a link to choose a new one"
+          style={{
+            alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 14,
+            marginTop: 6, borderRadius: 22, backgroundColor: SURFACE,
+          }}
+        >
+          <Text style={{ fontFamily: FONT_MED, fontSize: 16, color: MAROON, textDecorationLine: 'underline' }}>
+            {resetting ? 'Sending the email...' : 'Forgot password?'}
+          </Text>
+        </Tappable>
+        {resetNote ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{
+              width: 275, marginTop: 10, padding: 10, borderRadius: 8,
+              backgroundColor: OK.bg, color: INK, fontSize: 15, lineHeight: 21,
+            }}
+          >
+            {resetNote}
+          </Text>
+        ) : null}
         {errorMessage ? (
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={{ color: MAROON, marginTop: 10, fontFamily: FONT, fontSize: 16 }}
+            // On white, in the form's column: the wallpaper's maroon art runs
+            // behind this spot, and a long message must wrap inside the form.
+            style={{
+              width: 275, marginTop: 10, padding: 8, borderRadius: 8, backgroundColor: SURFACE,
+              color: MAROON, fontFamily: FONT, fontSize: 16, textAlign: 'center',
+            }}
           >
             {errorMessage}
           </Text>

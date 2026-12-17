@@ -60,6 +60,13 @@
             }
           ]
         }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Rambler Registrar adds your classes to your calendar and keeps them up to date when your schedule changes.",
+          "remindersPermission": false
+        }
       ]
     ],
     "ios": {

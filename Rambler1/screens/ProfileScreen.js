@@ -23,16 +23,18 @@ import { STONE, INK, DANGER, FONT_SEMI, FONT, FONT_MED, MAROON, SURFACE } from '
 import { slopTo } from '../components/ui/hitSlop';
 import { RegistrationWindowBlock, RegistrationWindowPanel } from '../components/RegistrationWindow';
 import { REGISTRATION_WINDOW_KEY } from '../registration-window-store';
+import { SEAT_ALERTS_PAUSED_KEY } from '../seat-alerts-pause';
 
 const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight || 24;
 
 // What this phone keeps for an account, removed when the account is deleted:
 // Search's recent searches, any signup details still waiting to save, the
-// campus events added to "my day", the leave-by reminders choice, and the
-// registration time they entered.
+// campus events added to "my day", the leave-by reminders choice, the
+// registration time they entered, whether seat alerts are paused, and the
+// walking times learned from Apple Maps.
 const LOCAL_ACCOUNT_KEYS = [
   '@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY, LEAVE_BY_PREF_KEY,
-  REGISTRATION_WINDOW_KEY,
+  REGISTRATION_WINDOW_KEY, SEAT_ALERTS_PAUSED_KEY,
   WALK_TIMES_KEY,
 ];
 const clearAccountLocalData = () => AsyncStorage.multiRemove(LOCAL_ACCOUNT_KEYS);

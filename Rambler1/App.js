@@ -11,12 +11,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { initDatabase } from './Database';
 import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { initWalkTimes } from './walk-times';
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
 import RegistrationWidgetGate from './components/RegistrationWidgetGate';
+import RegistrationDayGate from './components/RegistrationDayGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
+import SeatAlertsPauseGate from './components/SeatAlertsPauseGate';
+import { hydrateSeatAlertsPause } from './seat-alerts-pause';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import WidgetLinkGate from './components/WidgetLinkGate';
 import DayMapScreen from './screens/DayMapScreen';
 import { AppProvider, useAppContext } from './AppContext';
@@ -178,6 +181,8 @@ const MainTabs = () => {
       />
       <PendingSaveBanner />
       <SeatAlertBanner />
+      {/* Pausing seat alerts (the Android Quick Settings tile), and the notice while paused. */}
+      <SeatAlertsPauseGate />
       <WidgetLinkGate />
       <Tab.Navigator
         screenOptions={({ route }) => ({
@@ -233,9 +238,15 @@ const PushTokenGate = () => {
   const uid = user && !user.isAnonymous ? user.uid : null;
 
   useEffect(() => {
-    if (uid) {
-      registerAndSaveToken(uid);
-    }
+    if (!uid) return undefined;
+    let active = true;
+    // Not while seat alerts are paused on this phone: pausing took its push
+    // address off the account, and registering here would undo that on the
+    // next launch (seat-alerts-pause.js).
+    hydrateSeatAlertsPause(AsyncStorage, uid).then((paused) => {
+      if (active && !paused) registerAndSaveToken(uid);
+    });
+    return () => { active = false; };
   }, [uid]);
 
   return null;
@@ -414,6 +425,8 @@ const App = () => {
       <SeatAlertGate />
       <DeviceScheduleGate />
       <RegistrationWidgetGate />
+      {/* Android: the pinned countdown to the student's registration window. */}
+      <RegistrationDayGate />
       <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={onLayoutRootView}>
         <NavigationContainer
           theme={{

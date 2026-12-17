@@ -150,7 +150,10 @@ describe('the Android widget', () => {
   test('the app starts from index.js, which registers the widget task on Android only', () => {
     expect(require('../package.json').main).toBe('index.js');
     const entry = read('index.js');
-    expect(entry).toContain("registerRootComponent(App)");
+    // The app is loaded inside a try, after the seat-alert task, so a failure
+    // to load shows a screen instead of a launch screen that never leaves.
+    expect(entry).toMatch(/require\('\.\/seat-alert-task'\);\s*Root = require\('\.\/App'\)\.default;/);
+    expect(entry).toContain('if (registerRootComponent) registerRootComponent(Root);');
     expect(entry).toMatch(/Platform\.OS === 'android'[\s\S]*registerWidgetTaskHandler\(widgetTaskHandler\)/);
   });
 

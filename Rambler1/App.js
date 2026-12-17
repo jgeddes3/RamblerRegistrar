@@ -13,6 +13,10 @@ import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
 import { initWalkTimes } from './walk-times';
 import { TEST_TOOLS_BUILD, hydrateTestTools } from './test-tools';
+import { runStartup, startupProgress, STARTUP_LIMITS_MS } from './startup';
+import StartupScreen from './components/StartupScreen';
+import { hideLaunchScreen } from './components/StartupFailure';
+import AppErrorBoundary, { QuietBoundary } from './components/AppErrorBoundary';
 import TestToolsScreen from './screens/TestToolsScreen';
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
@@ -68,20 +72,37 @@ import EventsScreen from './screens/EventsScreen';
 import PhoenixScreen from './screens/PhoenixScreen';
 import { STONE, FONT, FONT_SEMI, MAROON } from './theme';
 
-SplashScreen.preventAutoHideAsync();
+// The launch screen stays up until the first thing of ours is drawn
+// (StartupScreen, below), not until the app is ready: see startup.js.
+try {
+  const holding = SplashScreen.preventAutoHideAsync();
+  if (holding && typeof holding.catch === 'function') holding.catch(() => {});
+} catch (e) {
+  // No launch screen to hold (web).
+}
 
-// Foreground notification display — once, at module init (no-op on web,
-// never throws; see push.js).
-setupNotificationHandler();
-// The buttons under a seat alert (same contract: no-op on web, never throws).
-setupSeatAlertCategory();
+// What the phone is told once, as the app loads. Each is written never to
+// throw; none of them is needed to open the app, so if one does throw anyway
+// the app starts without it instead of not starting.
+const atLaunch = (name, run) => {
+  try {
+    const pending = run();
+    if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+  } catch (e) {
+    console.error(`[app] ${name} was skipped at launch:`, e);
+  }
+};
+// Foreground notification display (no-op on web; see push.js).
+atLaunch('notification display', () => setupNotificationHandler());
+// The buttons under a seat alert (no-op on web).
+atLaunch('seat alert buttons', () => setupSeatAlertCategory());
 // Real walking times from Apple Maps, where the phone can get them: from
 // here on the commute math uses them when it has them.
-initWalkTimes(AsyncStorage);
+atLaunch('walking times', () => initWalkTimes(AsyncStorage));
 // Test builds only: what a tester chose last time (a no-op in the store app).
-hydrateTestTools(AsyncStorage);
-// The shortcuts under the app icon (same contract; components/ShortcutGate.js).
-startAppShortcuts();
+atLaunch('test tools', () => hydrateTestTools(AsyncStorage));
+// The shortcuts under the app icon (components/ShortcutGate.js).
+atLaunch('app shortcuts', () => startAppShortcuts());
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -394,59 +415,70 @@ const RootNavigator = () => {
 // APP — Font loading, DB init, providers
 // =============================================================================
 const App = () => {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     'CormorantGaramond-Regular': require('./assets/Fonts/CormorantGaramond-Regular.ttf'),
     // Real weights for headings (Android can't synthesize bold on custom fonts)
     'CormorantGaramond-Medium': require('./assets/Fonts/CormorantGaramond-Medium.ttf'),
     'CormorantGaramond-SemiBold': require('./assets/Fonts/CormorantGaramond-SemiBold.ttf'),
     'CormorantGaramond-Italic': require('./assets/Fonts/CormorantGaramond-Italic.ttf'),
   });
-  const [dbReady, setDbReady] = useState(false);
+  // { signIn, catalog, fonts }: where each startup step has got to (startup.js).
+  const [statuses, setStatuses] = useState({});
+  const setStep = useCallback((key, status) => {
+    setStatuses((prev) => (prev[key] === status ? prev : { ...prev, [key]: status }));
+  }, []);
 
   useEffect(() => {
     // Anonymous sign-in first (Firestore catalog reads require auth — anonymous
-    // counts), then init/sync the local sqlite cache. ensureAnonymousSignIn
-    // never throws, so an offline launch still boots from the cached catalog.
-    ensureAnonymousSignIn()
-      .catch(() => {})
-      .finally(() => {
-        // Not awaited: settle which term has sections before the user reaches
-        // Schedule/Search, without holding up the splash for it.
-        resolveRegistrationTerm();
-        initDatabase()
-          .then(() => setDbReady(true))
-          .catch((error) => {
-            // The sqlite cache is an optimization — Firestore is the source of
-            // truth. Never brick the app over it (it also doesn't exist on web).
-            console.error('Database init failed (continuing without local cache):', error);
-            setDbReady(true);
-          });
-      });
-  }, []);
+    // counts), then open the local sqlite cache. Each step has a time limit
+    // and neither can stop the app opening: an offline launch still boots
+    // from the cached catalog, and the sqlite cache is an optimization
+    // (Firestore is the source of truth; it also doesn't exist on web).
+    runStartup({
+      signIn: ensureAnonymousSignIn,
+      // Not waited for: settle which term has sections before the user
+      // reaches Schedule/Search, without holding up the launch for it.
+      afterSignIn: resolveRegistrationTerm,
+      openCatalog: initDatabase,
+      onStep: setStep,
+    }).then((results) => {
+      if (results.catalog.status === 'failed') {
+        console.error('Database init failed (continuing without local cache):', results.catalog.error);
+      }
+    });
+  }, [setStep]);
 
-  const onLayoutRootView = useCallback(async () => {
-    if (fontsLoaded && dbReady) {
-      await SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, dbReady]);
+  // The typeface: loaded, failed (the app runs on the system font), or still
+  // not there when its time is up.
+  useEffect(() => {
+    if (fontsLoaded) { setStep('fonts', 'done'); return undefined; }
+    if (fontError) { setStep('fonts', 'failed'); return undefined; }
+    const timer = setTimeout(() => setStep('fonts', 'slow'), STARTUP_LIMITS_MS.fonts);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded, fontError, setStep]);
 
-  if (!fontsLoaded || !dbReady) {
-    return null;
+  if (!startupProgress(statuses).ready) {
+    // Takes the launch screen down as soon as it is drawn, and says what is
+    // loading if that takes more than a moment.
+    return <StartupScreen statuses={statuses} />;
   }
 
   return (
+    <AppErrorBoundary>
     <AppProvider>
       <ToastProvider>
-      <PushTokenGate />
-      <SeatAlertGate />
-      <DeviceScheduleGate />
-      <CalendarSyncGate />
-      <RegistrationWidgetGate />
+      {/* The parts that draw nothing and keep the phone in step. Each is
+          fenced off: if one breaks, the app carries on without it. */}
+      <QuietBoundary name="push registration"><PushTokenGate /></QuietBoundary>
+      <QuietBoundary name="seat alerts"><SeatAlertGate /></QuietBoundary>
+      <QuietBoundary name="reminders and the class widget"><DeviceScheduleGate /></QuietBoundary>
+      <QuietBoundary name="calendar sync"><CalendarSyncGate /></QuietBoundary>
+      <QuietBoundary name="the registration widget"><RegistrationWidgetGate /></QuietBoundary>
       {/* Android: the pinned countdown to the student's registration window. */}
-      <RegistrationDayGate />
+      <QuietBoundary name="the registration countdown"><RegistrationDayGate /></QuietBoundary>
       {/* Android: the home-screen list of classes being watched for a seat. */}
-      <SeatWatchWidgetGate />
-      <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={onLayoutRootView}>
+      <QuietBoundary name="the seat watch widget"><SeatWatchWidgetGate /></QuietBoundary>
+      <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={hideLaunchScreen}>
         <NavigationContainer
           theme={{
             dark: false,
@@ -467,6 +499,7 @@ const App = () => {
       </View>
       </ToastProvider>
     </AppProvider>
+    </AppErrorBoundary>
   );
 };
 

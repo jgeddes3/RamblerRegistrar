@@ -87,7 +87,7 @@
         "expo-calendar",
         {
           "calendarPermission": "Rambler Registrar adds your classes to your calendar and keeps them up to date when your schedule changes.",
-          "remindersPermission": false
+          "remindersPermission": "Rambler Registrar does not read or change your reminders."
         }
       ],
       [

@@ -49,6 +49,8 @@ In the last two hours before the window, the same information also appears by it
 
 There is no `ios/` folder in the repo. `expo prebuild` generates the Xcode project, and `@bacons/apple-targets` adds the widget target to it from `Rambler1/targets/widget`.
 
+On iPhone the walk times between classes (the day map's transfer check, the widget's walk line, the Schedule tab's tight-gap warnings) come from Apple Maps' real walking routes when the phone has them, and from the straight-line estimate otherwise. `Rambler1/walk-times.js` asks once per pair of buildings and keeps the answers; the Swift is `Rambler1/modules/rambler-walk-routes`. The walk from home is still an estimate: routing it would send the home address's coordinates to Apple, which the Privacy Policy does not cover yet (`ROUTE_FROM_HOME` in `walk-times.js`).
+
 **Tests**
 
 ```

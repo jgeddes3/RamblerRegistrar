@@ -13,6 +13,7 @@ import {
   LEAVE_BY_PREF_KEY, useLeaveBy, setLeaveByEnabled, ensureNotificationPermission, leaveByStatusLine,
 } from '../leave-by-reminders';
 import { LEAD_MINUTES } from '../leave-by';
+import { WALK_TIMES_KEY } from '../walk-times';
 import { geocodeAddress, suggestAddresses } from '../campus-api';
 import showAlert from '../alert';
 import { canEditProfile, programEdit, minorToggleEdit, priorityEdit } from '../profile-edits';
@@ -32,6 +33,7 @@ const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight ||
 const LOCAL_ACCOUNT_KEYS = [
   '@rambler_recent_searches', PENDING_SIGNUP_KEY, SAVED_EVENTS_KEY, LEAVE_BY_PREF_KEY,
   REGISTRATION_WINDOW_KEY,
+  WALK_TIMES_KEY,
 ];
 const clearAccountLocalData = () => AsyncStorage.multiRemove(LOCAL_ACCOUNT_KEYS);
 

@@ -24,6 +24,8 @@ import {
 } from '../commute-utils';
 import { transitEstimate, getTrainArrivals } from '../cta';
 import { formatMinutes } from '../schedule-generator';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useWalkTimes, walkPairsFor } from '../walk-times';
 import { classToPointAt } from '../next-class';
 import { walkingDirectionsUrl } from '../directions';
 import { dayTokenFor } from '../widget-link';
@@ -77,7 +79,13 @@ const ScheduleMapModal = ({
     () => blocks.filter((b) => b.day === day).sort((a, b) => a.startMin - b.startMin),
     [blocks, day]
   );
-  const transitions = useMemo(() => dayTransitions(dayBlocks, buildings), [dayBlocks, buildings]);
+  // Real walking times from Apple Maps, where the phone can get them
+  // (walk-times.js). walkTimes changes when answers arrive, so the transfer
+  // check and leave-by below are worked out again with them.
+  const walkPairs = useMemo(() => walkPairsFor({ sections, buildings, home }), [sections, buildings, home]);
+  const walkTimes = useWalkTimes(walkPairs, AsyncStorage);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const transitions = useMemo(() => dayTransitions(dayBlocks, buildings), [dayBlocks, buildings, walkTimes]);
 
   const pointed = useMemo(() => {
     if (!markNext) return null;
@@ -87,7 +95,10 @@ const ScheduleMapModal = ({
       nowMin: at.getHours() * 60 + at.getMinutes(),
     });
   }, [markNext, now, dayBlocks, day]);
-  const commute = useMemo(() => homeCommute(home, dayBlocks, buildings), [home, dayBlocks, buildings]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const commute = useMemo(() => homeCommute(home, dayBlocks, buildings), [home, dayBlocks, buildings, walkTimes]);
+  // Say where the numbers came from when any of them is a real route.
+  const anyRouted = transitions.some((t) => t.routed) || !!(commute && commute.routed);
 
   // Home beyond walking range -> Red Line estimate to the first class.
   const transit = useMemo(() => {
@@ -298,6 +309,10 @@ const ScheduleMapModal = ({
                 );
               })}
 
+              {anyRouted ? (
+                <Text style={s.routedNote}>Walking times from Apple Maps.</Text>
+              ) : null}
+
               {transitions.some((t) => t.status === 'impossible') ? (
                 <View style={s.impossibleRow}>
                   <Ionicons name="close-circle" size={15} color={DANGER.fg} style={{ marginTop: 2 }} />
@@ -433,6 +448,7 @@ const s = StyleSheet.create({
   directionsBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, paddingLeft: 6 },
   directionsText: { fontSize: 13, fontWeight: '600', color: MAROON },
   classCode: { fontFamily: FONT_SEMI, fontSize: 17, color: '#333' },
+  routedNote: { fontSize: 12, color: STONE, marginTop: 8 },
   classMeta: { fontSize: 13, color: STONE },
 
   noClassText: { fontFamily: FONT, fontSize: 15, color: STONE, marginBottom: 4 },

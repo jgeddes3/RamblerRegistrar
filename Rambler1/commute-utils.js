@@ -27,6 +27,27 @@ export function haversineMeters(lat1, lon1, lat2, lon2) {
 
 export const walkMinutesFromMeters = (m) => Math.round((m * 1.3) / 80);
 
+// ---- real walking times, when something can supply them ----------------------
+// The estimate above is a straight line stretched by 30%. On iPhone the app
+// can ask Apple Maps for the actual walking route (walk-times.js), and when
+// it has an answer for a pair of places these functions use it.
+//
+// Injected, the way term.js takes its loader, so this module stays free of
+// storage and native code: with nothing registered (Android, web, tests) it
+// behaves exactly as before.
+let _walkLookup = null;
+export function setWalkMinutesLookup(lookup) {
+  _walkLookup = typeof lookup === 'function' ? lookup : null;
+}
+
+// The routed minutes between two places ({ latitude, longitude }), or null
+// when there is no route for them yet.
+export function routedWalkMinutes(from, to) {
+  if (!_walkLookup || !from || !to) return null;
+  const minutes = _walkLookup(from, to);
+  return Number.isFinite(minutes) && minutes >= 0 ? minutes : null;
+}
+
 // Longest-name partial match (same heuristic ScheduleScreen uses): section
 // rows carry strings like 'Life Science Building-Room 412'.
 export function matchBuilding(buildings, raw) {
@@ -84,13 +105,16 @@ export function dayTransitions(dayBlocks, buildings) {
       continue;
     }
     const sameSpot = fromB.id === toB.id;
+    const routed = sameSpot ? null : routedWalkMinutes(fromB, toB);
     const neededMin = sameSpot
       ? 0
-      : walkMinutesFromMeters(haversineMeters(fromB.latitude, fromB.longitude, toB.latitude, toB.longitude));
+      : routed ?? walkMinutesFromMeters(haversineMeters(fromB.latitude, fromB.longitude, toB.latitude, toB.longitude));
     out.push({
       from, to, gapMin, neededMin,
       mode: 'walk',
       status: gapMin >= neededMin ? 'ok' : 'tight',
+      // Present only when the minutes came from a real route, not the estimate.
+      ...(routed != null ? { routed: true } : {}),
     });
   }
   return out;
@@ -129,7 +153,8 @@ export function homeCommute(home, dayBlocks, buildings) {
   if (meters > WALKABLE_METERS) {
     return { mode: 'far', meters, minutes: null, leaveByMin: null, wakeByMin: null, firstBlock };
   }
-  const minutes = walkMinutesFromMeters(meters);
+  const routed = routedWalkMinutes({ latitude: Number(home.latitude), longitude: Number(home.longitude) }, b);
+  const minutes = routed ?? walkMinutesFromMeters(meters);
   const leaveByMin = firstBlock.startMin - minutes - HOME_BUFFER_MINUTES;
   return {
     mode: 'walk',
@@ -138,5 +163,6 @@ export function homeCommute(home, dayBlocks, buildings) {
     leaveByMin,
     wakeByMin: leaveByMin - PREP_MINUTES,
     firstBlock,
+    ...(routed != null ? { routed: true } : {}),
   };
 }

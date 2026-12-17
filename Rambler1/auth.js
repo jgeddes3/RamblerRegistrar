@@ -9,6 +9,7 @@ import {
   updateProfile,
   reauthenticateWithCredential,
   deleteUser,
+  sendPasswordResetEmail,
 } from 'firebase/auth';
 import { auth } from './firebaseConfig';
 
@@ -23,6 +24,15 @@ export const signUp = async (email, password, displayName) => {
 export const signIn = async (email, password) => {
   const credential = await signInWithEmailAndPassword(auth, email, password);
   return credential.user;
+};
+
+// Ask Firebase to email a link for choosing a new password. Firebase sends
+// it and hosts the page it opens; the app never sees the new password.
+// Throws the Firebase error (auth/invalid-email, auth/too-many-requests,
+// auth/network-request-failed, and on some projects auth/user-not-found):
+// password-reset.js turns those into what the login page says.
+export const sendPasswordReset = async (email) => {
+  await sendPasswordResetEmail(auth, String(email || '').trim());
 };
 
 export const signOut = async () => {

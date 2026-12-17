@@ -1,4 +1,6 @@
 import { MAROON } from './theme';
+import { whereLine } from './section-place';
+import { isRomeSection, romeClassDatesFor, ROME_TIME_ZONE } from './rome-center';
 // schedule-utils.js — PURE schedule logic for the Schedule Builder.
 // Zero react/firebase/expo imports. Works on the LEGACY snake_case section
 // rows returned by firestore-data.js (meeting_days, meeting_time_start, ...).
@@ -294,7 +296,9 @@ export function sectionDateRange(section, fallback) {
 //    dates when it has them (sectionDateRange).
 //    A bare Date is still accepted as `dates` and means "the term ends then,
 //    start from fromDate" (defaults to new Date(); a parameter so tests are
-//    deterministic). Floating local times. CRLF EOLs.
+//    deterministic). Floating local times, except a Rome Center class, which
+//    is written in Rome time (TZID=Europe/Rome) on the Rome Center's dates.
+//    CRLF EOLs.
 function pad2(n) {
   return String(n).padStart(2, '0');
 }
@@ -334,10 +338,15 @@ export function buildIcs(sections, dates, fromDate = new Date()) {
     const patterns = parseMeetingPatterns(section);
     const courseCode = `${section.subject || ''} ${section.catalog_number || ''}`.trim();
     const summary = [courseCode, section.title].filter(Boolean).join(' ');
-    const location = section.room || section.building || '';
-    const range = sectionDateRange(section, termDates) || termDates;
+    const rome = isRomeSection(section);
+    const location = rome ? whereLine(section) : section.room || section.building || '';
+    const range =
+      sectionDateRange(section, (rome && romeClassDatesFor(section.term_code)) || termDates) || termDates;
     const first = range.start;
-    const until = untilOf(range.end);
+    // With a time zone on DTSTART, UNTIL has to be in UTC: 22:59:59Z is the
+    // end of that day in Rome in winter and just past it in summer.
+    const until = rome ? untilOf(range.end).replace('T235959', 'T225959Z') : untilOf(range.end);
+    const zone = rome ? `;TZID=${ROME_TIME_ZONE}` : '';
 
     patterns.forEach((p, pi) => {
       // First meeting of ANY of the pattern's days on/after the day classes
@@ -370,8 +379,8 @@ export function buildIcs(sections, dates, fromDate = new Date()) {
         'BEGIN:VEVENT',
         `UID:${section.class_number}-${pi}@ramblerregistrar`,
         `DTSTAMP:${dtstamp}`,
-        `DTSTART:${icsLocalStamp(start)}`,
-        `DTEND:${icsLocalStamp(endDt)}`,
+        `DTSTART${zone}:${icsLocalStamp(start)}`,
+        `DTEND${zone}:${icsLocalStamp(endDt)}`,
         `RRULE:FREQ=WEEKLY;BYDAY=${byday};UNTIL=${until}`,
         `SUMMARY:${icsEscape(summary)}`,
         `LOCATION:${icsEscape(location)}`,

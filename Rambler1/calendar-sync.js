@@ -172,6 +172,9 @@ const addEvent = (calendarId, e) => Calendar.createEventAsync(calendarId, {
   startDate: e.start,
   endDate: e.end,
   recurrenceRule: { frequency: Calendar.Frequency.WEEKLY, interval: 1, endDate: e.until },
+  // A Rome Center class keeps its Rome hour when the clocks change there and
+  // when the phone crosses the Atlantic. Other classes use the phone's zone.
+  ...(e.timeZone ? { timeZone: e.timeZone, endTimeZone: e.timeZone } : {}),
 });
 
 // ---- the schedules to put in the calendar ------------------------------------

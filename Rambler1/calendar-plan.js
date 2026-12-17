@@ -15,10 +15,15 @@
 // A section with no meeting time (TBA, online with no set time) has no events.
 //
 // Times are the phone's local time, like the rest of the app: a class at
-// 10:00 is at 10:00 on a phone set to Chicago time.
+// 10:00 is at 10:00 on a phone set to Chicago time. A Rome Center class is
+// the exception: its event is written in Rome time (timeZone 'Europe/Rome'),
+// so a schedule synced in Chicago before the flight is still at the right
+// hour in Rome, and it runs on the Rome Center's dates.
 
 import { parseMeetingPatterns, sectionDateRange } from './schedule-utils';
 import { classDatesFor } from './term';
+import { whereLine } from './section-place';
+import { isRomeSection, romeClassDatesFor, romeInstant, ROME_TIME_ZONE } from './rome-center';
 
 const JS_DOW = { Su: 0, Mo: 1, Tu: 2, We: 3, Th: 4, Fr: 5, Sa: 6 };
 
@@ -27,15 +32,17 @@ const text = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(
 // Everything that shows in the calendar, as one string: an event whose
 // fingerprint is unchanged is left alone, so a sync rewrites only what moved.
 const fingerprintOf = (e) =>
-  [e.title, e.location, e.notes, e.start.getTime(), e.end.getTime(), e.until.getTime()].join('|');
+  [e.title, e.location, e.notes, e.start.getTime(), e.end.getTime(), e.until.getTime(), e.timeZone || ''].join('|');
 
 /**
  * sections: the schedule's section rows (firestore-data mapSection shape).
  * term: { code, label }.
- * -> [{ key, title, location, notes, start, end, until, fingerprint }]
+ * -> [{ key, title, location, notes, start, end, until, fingerprint, timeZone? }]
  *    key         stable per term + class number + meeting + day
  *    start/end   the first meeting (Dates)
  *    until       the last day it repeats on, end of day (Date)
+ *    timeZone    'Europe/Rome' on a Rome Center class, else absent (the
+ *                phone's own zone)
  */
 export function planCalendarEvents(sections, term) {
   const code = text(term && term.code);
@@ -46,14 +53,15 @@ export function planCalendarEvents(sections, term) {
 
   for (const section of Array.isArray(sections) ? sections : []) {
     if (!section || typeof section !== 'object') continue;
-    const range = sectionDateRange(section, termDates);
+    const rome = isRomeSection(section);
+    const range = sectionDateRange(section, (rome && romeClassDatesFor(code)) || termDates);
     if (!range) continue;
     const classNumber = text(section.class_number);
     if (!classNumber) continue;
 
     const courseCode = `${text(section.subject)} ${text(section.catalog_number)}`.trim();
     const title = [courseCode, text(section.title)].filter(Boolean).join(' ') || 'Class';
-    const location = text(section.room) || text(section.building);
+    const location = rome ? whereLine(section) : text(section.room) || text(section.building);
     const notes = [
       text(section.section_number) ? `Section ${text(section.section_number)}` : '',
       `Class number ${classNumber}`,
@@ -67,11 +75,18 @@ export function planCalendarEvents(sections, term) {
         const y = range.start.getFullYear();
         const m = range.start.getMonth();
         const d = range.start.getDate() + delta;
-        const start = new Date(y, m, d, Math.floor(pattern.startMin / 60), pattern.startMin % 60, 0);
-        const end = new Date(y, m, d, Math.floor(pattern.endMin / 60), pattern.endMin % 60, 0);
-        const until = new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate(), 23, 59, 59);
+        const start = rome
+          ? romeInstant(y, m, d, pattern.startMin)
+          : new Date(y, m, d, Math.floor(pattern.startMin / 60), pattern.startMin % 60, 0);
+        const end = rome
+          ? romeInstant(y, m, d, pattern.endMin)
+          : new Date(y, m, d, Math.floor(pattern.endMin / 60), pattern.endMin % 60, 0);
+        const until = rome
+          ? romeInstant(range.end.getFullYear(), range.end.getMonth(), range.end.getDate(), 24 * 60 - 1)
+          : new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate(), 23, 59, 59);
         if (start > until) continue; // that day never comes round inside the dates
         const event = { key: `${code}:${classNumber}:${pi}:${day}`, title, location, notes, start, end, until };
+        if (rome) event.timeZone = ROME_TIME_ZONE;
         event.fingerprint = fingerprintOf(event);
         events.push(event);
       }

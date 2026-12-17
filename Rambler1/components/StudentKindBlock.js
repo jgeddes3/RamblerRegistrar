@@ -12,13 +12,16 @@ import { useAppContext } from '../AppContext';
 import { useRegistrationTerm } from '../term';
 import { KIND_CHOICES, saveStudentKind, useStudentKind } from '../student-kind';
 import { FONT, FONT_SEMI, MAROON, STONE, INK, HAIRLINE } from '../theme';
+import { romeDatesText } from '../rome-center';
 
 /** The label and one-line explanation of each choice. PURE. */
-export function kindChoice(kind, termLabel) {
+export function kindChoice(kind, termLabel, termCode) {
   if (kind === 'rome') {
+    const dates = romeDatesText(termCode);
     return {
       label: `Rome Center, ${termLabel}`,
-      hint: `Only John Felice Rome Center classes show for ${termLabel}. Loyola does not let a Rome student take Chicago sections in the same term.`,
+      hint: `Only John Felice Rome Center classes show for ${termLabel}. Loyola does not let a Rome student take Chicago sections in the same term.` +
+        (dates ? ` Classes run ${dates}, Monday to Thursday, in Rome time.` : ''),
     };
   }
   if (kind === 'adult') {
@@ -50,7 +53,7 @@ export default function StudentKindBlock() {
       <Text accessibilityRole="header" style={s.title}>Which classes I can take</Text>
       <View accessibilityRole="radiogroup">
         {KIND_CHOICES.map((k) => {
-          const { label, hint } = kindChoice(k, term.label);
+          const { label, hint } = kindChoice(k, term.label, term.code);
           const on = k === kind;
           return (
             <Tappable

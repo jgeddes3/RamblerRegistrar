@@ -138,3 +138,23 @@ describe('termDatesFor', () => {
     expect(termDatesFor(null)).toBeNull();
   });
 });
+
+describe('classDatesFor', () => {
+  const { classDatesFor } = require('../term');
+  test('the real first and last day of classes for a term LOCUS has dated', () => {
+    expect(classDatesFor({ code: '1266', label: 'Fall 2026' }))
+      .toEqual({ start: new Date(2026, 7, 24), end: new Date(2026, 11, 12) });
+    expect(classDatesFor({ code: '1272', label: 'Spring 2027' }))
+      .toEqual({ start: new Date(2027, 0, 19), end: new Date(2027, 4, 8) });
+  });
+  test('the rough guess for a term not dated yet', () => {
+    expect(classDatesFor({ code: '1276', label: 'Fall 2027' }))
+      .toEqual({ start: new Date(2027, 7, 21), end: new Date(2027, 11, 20) });
+    expect(classDatesFor({ code: '1282', label: 'Spring 2028' }))
+      .toEqual({ start: new Date(2028, 0, 10), end: new Date(2028, 4, 15) });
+  });
+  test('a code that is not a Fall or Spring term has no dates', () => {
+    expect(classDatesFor({ code: '1264' })).toBeNull();
+    expect(classDatesFor(null)).toBeNull();
+  });
+});

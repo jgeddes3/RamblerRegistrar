@@ -14,6 +14,7 @@ import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken 
 import { initWalkTimes } from './walk-times';
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
+import CalendarSyncGate from './components/CalendarSyncGate';
 import RegistrationWidgetGate from './components/RegistrationWidgetGate';
 import RegistrationDayGate from './components/RegistrationDayGate';
 import SeatWatchWidgetGate from './components/SeatWatchWidgetGate';
@@ -429,6 +430,7 @@ const App = () => {
       <PushTokenGate />
       <SeatAlertGate />
       <DeviceScheduleGate />
+      <CalendarSyncGate />
       <RegistrationWidgetGate />
       {/* Android: the pinned countdown to the student's registration window. */}
       <RegistrationDayGate />

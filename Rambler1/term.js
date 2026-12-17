@@ -41,7 +41,8 @@ export function inSessionTermFor(now = new Date()) {
 // that isn't a Fall or Spring term. The app has no academic calendar, so
 // these are the same for every year: late August to Dec 20, and the second
 // week of January to May 15. Both err on the long side. Used to stop
-// calendar exports and leave-by reminders running past the term.
+// leave-by reminders and the widget running past the term. (What goes in a
+// calendar needs the real days: classDatesFor below.)
 export function termDatesFor(term) {
   const code = String((term && term.code) || '');
   if (!/^1\d{2}[26]$/.test(code)) return null;
@@ -49,6 +50,29 @@ export function termDatesFor(term) {
   return code[3] === '2'
     ? { start: new Date(year, 0, 10), end: new Date(year, 4, 15) }
     : { start: new Date(year, 7, 21), end: new Date(year, 11, 20) };
+}
+
+// The first and last day of a term's regular session, as LOCUS dates its
+// sections: [year, month (1-12), day] pairs. Read from the scraped sections
+// (the dates most of a term's sections carry), so a term is added here once
+// it has been scraped.
+const KNOWN_CLASS_DATES = {
+  1266: [[2026, 8, 24], [2026, 12, 12]], // Fall 2026
+  1272: [[2027, 1, 19], [2027, 5, 8]], // Spring 2027
+};
+
+// The days a term's classes actually run: { start, end } Dates, or null for a
+// code that isn't a Fall or Spring term. The real days for a term in
+// KNOWN_CLASS_DATES; for any other, termDatesFor's rough guess. For what is
+// written into a calendar (calendar-plan.js, the calendar-file export), where
+// a class showing up a week early is wrong. A section with its own dates (an
+// eight-week session) uses those instead: schedule-utils.js sectionDateRange.
+export function classDatesFor(term) {
+  const code = String((term && term.code) || '');
+  const known = KNOWN_CLASS_DATES[code];
+  if (!known) return termDatesFor(term);
+  const [[sy, sm, sd], [ey, em, ed]] = known;
+  return { start: new Date(sy, sm - 1, sd), end: new Date(ey, em - 1, ed) };
 }
 
 // Which term to use given the terms that actually have sections. Prefers the

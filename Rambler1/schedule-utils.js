@@ -255,11 +255,46 @@ export function gridBounds(blocks) {
 }
 
 // ---------------------------------------------------------------------------
-// 9. buildIcs(sections, termEndDate, fromDate?) -> RFC 5545 ICS string.
-//    One VEVENT per meeting pattern per section, weekly RRULE with BYDAY,
-//    UNTIL = termEndDate end-of-day. DTSTART = next occurrence of the
-//    pattern's first day on/after fromDate (defaults to new Date(); passed as
-//    a parameter so tests are deterministic). Floating local times. CRLF EOLs.
+// 8b. When a section's classes run.
+//     parseLocusDate('01/19/2027') -> Date (local midnight), or null for
+//       'TBA', '', junk. LOCUS sometimes repeats the date on a second line;
+//       the first line is the one read.
+//     sectionDateRange(section, fallback) -> { start, end } Dates or null.
+//       The section's own LOCUS dates when it has both (an eight-week
+//       session starts and ends on its own days), else `fallback`, the
+//       term's dates ({ start, end }, see term.js classDatesFor).
+export function parseLocusDate(text) {
+  if (typeof text !== 'string') return null;
+  const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(text.split('\n')[0]);
+  if (!m) return null;
+  const [month, day, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(year, month - 1, day);
+  // 02/31 would roll into March: not a date.
+  return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+}
+
+const isDate = (d) => d instanceof Date && !isNaN(d.getTime());
+
+export function sectionDateRange(section, fallback) {
+  const start = parseLocusDate(section && section.start_date);
+  const end = parseLocusDate(section && section.end_date);
+  if (start && end && end >= start) return { start, end };
+  if (fallback && isDate(fallback.start) && isDate(fallback.end)) {
+    return { start: fallback.start, end: fallback.end };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// 9. buildIcs(sections, dates, fromDate?) -> RFC 5545 ICS string.
+//    One VEVENT per meeting pattern per section, weekly RRULE with BYDAY.
+//    `dates` is the term's { start, end } (term.js classDatesFor): each event
+//    starts on the pattern's first meeting on or after the day its classes
+//    begin and repeats until the day they end, using the section's own LOCUS
+//    dates when it has them (sectionDateRange).
+//    A bare Date is still accepted as `dates` and means "the term ends then,
+//    start from fromDate" (defaults to new Date(); a parameter so tests are
+//    deterministic). Floating local times. CRLF EOLs.
 function pad2(n) {
   return String(n).padStart(2, '0');
 }
@@ -279,9 +314,11 @@ function icsEscape(text) {
     .replace(/\r?\n/g, '\\n');
 }
 
-export function buildIcs(sections, termEndDate, fromDate = new Date()) {
-  const end = termEndDate instanceof Date ? termEndDate : new Date(termEndDate);
-  const until =
+export function buildIcs(sections, dates, fromDate = new Date()) {
+  const termDates = dates && !(dates instanceof Date) && typeof dates === 'object' && isDate(dates.start) && isDate(dates.end)
+    ? dates
+    : { start: fromDate, end: dates instanceof Date ? dates : new Date(dates) };
+  const untilOf = (end) =>
     `${end.getFullYear()}${pad2(end.getMonth() + 1)}${pad2(end.getDate())}T235959`;
 
   const lines = [
@@ -298,17 +335,20 @@ export function buildIcs(sections, termEndDate, fromDate = new Date()) {
     const courseCode = `${section.subject || ''} ${section.catalog_number || ''}`.trim();
     const summary = [courseCode, section.title].filter(Boolean).join(' ');
     const location = section.room || section.building || '';
+    const range = sectionDateRange(section, termDates) || termDates;
+    const first = range.start;
+    const until = untilOf(range.end);
 
     patterns.forEach((p, pi) => {
-      // Next occurrence of ANY of the pattern's days on/after fromDate, so
-      // DTSTART lands on the nearest upcoming meeting (BYDAY covers the rest).
+      // First meeting of ANY of the pattern's days on/after the day classes
+      // begin, so DTSTART lands on a real meeting (BYDAY covers the rest).
       const delta = Math.min(
-        ...p.days.map((d) => (DAY_TO_JS_DOW[d] - fromDate.getDay() + 7) % 7)
+        ...p.days.map((d) => (DAY_TO_JS_DOW[d] - first.getDay() + 7) % 7)
       );
       const start = new Date(
-        fromDate.getFullYear(),
-        fromDate.getMonth(),
-        fromDate.getDate() + delta,
+        first.getFullYear(),
+        first.getMonth(),
+        first.getDate() + delta,
         Math.floor(p.startMin / 60),
         p.startMin % 60,
         0

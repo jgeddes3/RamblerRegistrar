@@ -632,14 +632,33 @@ class LocusPuppeteerScraper {
 // SUBJECTS TO SCRAPE
 // =============================================================================
 
+// A subject that is missing here has no sections in the app at all, and the
+// app then tells the student the course "may not be offered". The list is
+// typed into LOCUS one subject at a time, so it has to be kept by hand.
+//
+// EDUC is not a LOCUS subject (no results under any course career, Spring
+// 2027): Education classes are listed under TLSC, CIEP and ELPS.
 const SUBJECTS = [
   'COMP', 'BIOL', 'CHEM', 'PHYS', 'MATH', 'STAT', 'PSYC', 'PLSC',
   'ECON', 'ACCT', 'FINC', 'MARK', 'MGMT', 'COMM', 'ENGL', 'HIST',
   'PHIL', 'SOCL', 'ANTH', 'GNUR', 'MSN', 'MCN', 'CMAN', 'CJC',
-  'EXCM', 'NEUR', 'ENVS', 'PUBH', 'HSM', 'SOWK', 'EDUC', 'CIEP',
+  'EXCM', 'NEUR', 'ENVS', 'PUBH', 'HSM', 'SOWK', 'CIEP',
   'TLSC', 'ELPS', 'INFS', 'SCMG', 'HRER', 'ENTR', 'SPRT', 'IBUS',
   'ETHC', 'FNAR', 'MUSC', 'THTR', 'DANC', 'SPAN', 'FREN', 'THEO',
   'WSGS', 'CLST', 'GLST',
+  // Added 2026-12-17: every other subject in our course catalog that LOCUS
+  // lists undergraduate Spring 2027 sections for (374 sections in all).
+  // University core and first-year courses:
+  'UCWR', 'UCLR', 'UNIV', 'HONR', 'EXPL',
+  // Languages and literature:
+  'LITR', 'ITAL', 'GERM', 'CHIN', 'JAPN', 'ARAB', 'LATN', 'GREK', 'POST',
+  // Engineering, science and data:
+  'ENGR', 'BIOI', 'BIET', 'FRSC', 'DSCI', 'FONU',
+  // Everything else:
+  'CPST', 'PLST', 'QUIN', 'LREB', 'ISSCM', 'POLS', 'CATH', 'CPSY', 'AFR',
+  'SLGL', 'MSTU', 'GRMS', 'PSCJ', 'ROST', 'URB',
+  // Checked the same day and left out, no Spring 2027 sections: IPS, URDU,
+  // LASP, PAX, HNDI, HMSV, ARTS. Check them again for a new term.
 ];
 
 // =============================================================================

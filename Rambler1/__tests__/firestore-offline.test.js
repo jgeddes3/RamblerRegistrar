@@ -195,3 +195,26 @@ describe("a new account's profile (sign-up)", () => {
     expect(fs.setDoc.mock.calls[0][1]).not.toHaveProperty('createdAt');
   });
 });
+
+describe('saveUserProfile and the push address', () => {
+  beforeEach(() => {
+    fs.setDoc.mockResolvedValue(undefined);
+    fs.getDoc.mockResolvedValue({ exists: () => true, data: () => ({}) });
+    fs.deleteField.mockReturnValue('DELETE');
+  });
+
+  test('an explicit null removes it: seat alerts are paused', async () => {
+    await saveUserProfile('u1', { expoPushToken: null });
+    expect(fs.setDoc.mock.calls[0][1].expoPushToken).toBe('DELETE');
+  });
+
+  test('leaving it out leaves the stored one alone', async () => {
+    await saveUserProfile('u1', { classYear: 'Junior' });
+    expect('expoPushToken' in fs.setDoc.mock.calls[0][1]).toBe(false);
+  });
+
+  test('a real token is written', async () => {
+    await saveUserProfile('u1', { expoPushToken: 'ExponentPushToken[abc]' });
+    expect(fs.setDoc.mock.calls[0][1].expoPushToken).toBe('ExponentPushToken[abc]');
+  });
+});

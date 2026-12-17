@@ -38,6 +38,28 @@
             }
           }
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "fonts": [
+            "./assets/Fonts/CormorantGaramond-SemiBold.ttf",
+            "./assets/Fonts/CormorantGaramond-Regular.ttf"
+          ],
+          "widgets": [
+            {
+              "name": "Today",
+              "label": "Today's classes",
+              "description": "Your next class, when to leave, and the rest of the day.",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
       ]
     ],
     "ios": {

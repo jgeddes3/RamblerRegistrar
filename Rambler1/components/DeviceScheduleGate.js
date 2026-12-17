@@ -15,7 +15,7 @@
 //     reminders are only set a few weeks ahead, so they need topping up, and
 //     a section's time can change in LOCUS.
 //
-// With reminders off and no widget in the build (Android, web) a sync reads
+// With reminders off and no widget in the build (web, Expo Go) a sync reads
 // nothing: it only makes sure no reminders are left scheduled.
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';

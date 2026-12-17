@@ -6,6 +6,9 @@
 //     academic policies)
 //   position: Wikipedia's "Loyola Rome" article (41.9296167, 12.4375639),
 //     which sits inside the campus outline on OpenStreetMap
+//   classes taught at sites around the city: LOCUS class notes, e.g. FNAR 342
+//     "This is an on-site class (majority of meetings will take place off
+//     campus)"
 //
 // Class times in LOCUS are Rome clock times. Everything here that makes a
 // Date for a Rome class does it in Rome time, whatever the phone is set to,

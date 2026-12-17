@@ -66,8 +66,13 @@ export function sectionAudience(section) {
   // A02 in LOCUS (saved as 01, 02 before the scraper kept the letter) and meet
   // in "JFRC" rooms; high-school sections are 800 to 899; adult-program
   // sections end in N (700N).
-  if (/^JFRC\b/i.test(firstLine(section.building)) || /^JFRC\b/i.test(firstLine(section.room))) return 'rome';
-  if (/^A\d/.test(number) || /^\d{2}$/.test(number)) return 'rome';
+  // A section that carries a LOCUS campus code is not guessed at: any campus
+  // but ROME (handled above) means it is not a Rome section, whatever its
+  // number looks like.
+  if (!campus) {
+    if (/^JFRC\b/i.test(firstLine(section.building)) || /^JFRC\b/i.test(firstLine(section.room))) return 'rome';
+    if (/^A\d/.test(number) || /^\d{2}$/.test(number)) return 'rome';
+  }
   if (/^8\d\d/.test(number)) return 'dual-credit';
   if (/^\d+N$/.test(number)) return 'adult';
   return null;
@@ -190,6 +195,9 @@ const joinAnd = (items) => {
   if (items.length <= 1) return items[0] || '';
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 };
+
+/** Where a student changes which sections they are shown. */
+export const HIDDEN_HINT = 'To see them, change "Which classes I can take" in Profile.';
 
 /**
  * What was left out of a list for this kind of student, in words:

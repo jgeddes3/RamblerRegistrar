@@ -107,7 +107,7 @@ describe('fitVerdict', () => {
   test('four or more: a whole term of needed classes', () => {
     const v = fitVerdict(5, 'Spring 2027');
     expect(v.headline).toBe('5 of your remaining requirements have a Rome class in Spring 2027');
-    expect(v.detail).toMatch(/you could fill one with classes you need/);
+    expect(v.detail).toBe('A Rome term is 4 to 6 classes, so you could fill a Rome term with classes you need.');
   });
   test('one to three: says how many of the four would be electives', () => {
     expect(fitVerdict(1, 'Spring 2027').headline).toBe('1 of your remaining requirements has a Rome class in Spring 2027');
@@ -178,7 +178,7 @@ describe('Should I apply to Rome?', () => {
     expect(screen.getByText('HIST 101')).toBeTruthy();
     expect(screen.getByText('History BA')).toBeTruthy();
     expect(screen.getByText('Ethics')).toBeTruthy(); // the open core area
-    expect(screen.getByText('Every Rome course in Spring 2027 (5)')).toBeTruthy();
+    expect(screen.getByText('All Rome courses in Spring 2027 (5)')).toBeTruthy();
     expect(mockCore).toHaveBeenCalledWith('u1', 'CAS');
   });
 
@@ -212,7 +212,7 @@ describe('Should I apply to Rome?', () => {
     mockCtx.current = { user: { uid: 'u1', isAnonymous: false }, selectedProgram: null, selectedProgram2: null, selectedMinors: [] };
     await render(<RomeScreen />);
     await screen.findByText('Choose a major in Profile to see which of your requirements Rome covers.');
-    expect(screen.getByText('Every Rome course in Spring 2027 (5)')).toBeTruthy();
+    expect(screen.getByText('All Rome courses in Spring 2027 (5)')).toBeTruthy();
     expect(mockDegree).not.toHaveBeenCalled();
   });
 
@@ -230,6 +230,6 @@ describe('Should I apply to Rome?', () => {
     await screen.findByText("Rome's classes could not be loaded");
     mockRomeSections.mockImplementation(async (term) => (term === '1272' ? ROME_SECTIONS : []));
     await fireEvent.press(screen.getByRole('button', { name: /Try again/ }));
-    await screen.findByText('Every Rome course in Spring 2027 (5)');
+    await screen.findByText('All Rome courses in Spring 2027 (5)');
   });
 });

@@ -22,7 +22,7 @@ import { useTermSchedule } from '../use-term-schedule';
 import { useRegistrationTerm, resolveRegistrationTerm } from '../term';
 import { STONE, WARN, FONT, FONT_SEMI, MAROON, DANGER, PARCHMENT, OK } from '../theme';
 import { slopTo } from '../components/ui/hitSlop';
-import { sectionsFor, hiddenSummary, whereLine } from '../section-place';
+import { sectionsFor, hiddenSummary, whereLine, HIDDEN_HINT } from '../section-place';
 import { useStudentKind } from '../student-kind';
 import Tappable from '../components/ui/Tappable';
 
@@ -317,7 +317,10 @@ const CourseCard = ({ course, sections, sectionsLoading, sectionsFailed, filters
           <Text style={s.noMatchText}>No sections for {TERM.label}</Text>
         ) : null}
         {!sectionsLoading && !sectionsFailed && hidden.total > 0 ? (
-          <Text style={s.hiddenNote}>{hidden.text}</Text>
+          <Text style={s.hiddenNote}>
+            {/* With nothing to show, say how to change that. */}
+            {mine.length === 0 ? `${hidden.text} ${HIDDEN_HINT}` : hidden.text}
+          </Text>
         ) : null}
       </View>
     </View>

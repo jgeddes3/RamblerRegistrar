@@ -649,7 +649,7 @@ export function generateSchedules({
     if (again.complete.length) {
       ({ complete, truncated } = again);
       notes.push(
-        'No schedule fits using only sections with set meeting times, so sections with no meeting time were allowed.'
+        'No schedule fits using only sections with set meeting times, so these include sections with no meeting time.'
       );
     }
   }

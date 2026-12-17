@@ -7,7 +7,7 @@ import {
   fetchBuildings,
 } from './firestore-data';
 import { sectionCampusOf } from './commute-utils';
-import { sectionsFor, hiddenSummary, whereLine, requirementsLine } from './section-place';
+import { sectionsFor, hiddenSummary, whereLine, requirementsLine, HIDDEN_HINT } from './section-place';
 import { useStudentKind } from './student-kind';
 import { getInstructorRating, noRatingCopy, ratingsAttribution } from './ratings';
 import { FONT_ITALIC, STONE, WARN, FONT_SEMI, FONT, FONT_MED, MAROON, DANGER, OK, MAROON_WASH, SURFACE } from './theme';
@@ -676,7 +676,7 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
             )}
             {!sectionsLoading && hidden.total > 0 ? (
               <Text style={s.hiddenNote}>
-                {hidden.text} To see them, change "Which classes I can take" in Profile.
+                {hidden.text} {HIDDEN_HINT}
               </Text>
             ) : null}
             {/* Attribution — once per modal, only when a rating rendered */}

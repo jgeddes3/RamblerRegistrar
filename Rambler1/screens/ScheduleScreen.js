@@ -30,7 +30,7 @@ import { useRegistrationWindow } from '../registration-window-store';
 import { WindowRiskChip } from '../components/WindowRisk';
 import WindowRiskList from '../components/WindowRiskList';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { campusOf, routedWalkMinutes } from '../commute-utils';
+import { sectionCampusOf, routedWalkMinutes } from '../commute-utils';
 import { useWalkTimes, walkPairsFor } from '../walk-times';
 import { computeGraduationOutlook } from '../graduation-outlook';
 import { buildRecommendations } from '../recommend';
@@ -452,7 +452,7 @@ const ScheduleScreen = () => {
   // Generator personalization (F-HI4): null until buildings load so the
   // generator just skips campus scoring instead of resolving everything null.
   const sectionCampus = useMemo(
-    () => (buildings.length ? (section) => campusOf(section?.building, buildings) : null),
+    () => (buildings.length ? (section) => sectionCampusOf(section, buildings) : null),
     [buildings]
   );
   const tightGaps = useMemo(

@@ -97,3 +97,31 @@ describe('campusOf / walkMinutesFromMeters', () => {
     expect(walkMinutesFromMeters(800)).toBe(13); // 800m * 1.3 / 80
   });
 });
+
+describe('sectionCampusOf', () => {
+  const { sectionCampusOf } = require('../commute-utils');
+  const WITH_COMM = [...BUILDINGS, { id: 'comm', name: 'School of COMM', latitude: 41.8975, longitude: -87.6266, campus: 'WTC' }];
+  const at = (building, extra = {}) => ({ section_number: '001', building, room: building, ...extra });
+
+  test('a Chicago building resolves through the buildings table', () => {
+    expect(sectionCampusOf(at('Cuneo Hall'), WITH_COMM)).toBe('LSC');
+    expect(sectionCampusOf(at('Corboy Law Center'), WITH_COMM)).toBe('WTC');
+    // Water Tower, though its name matches none of "water tower", "corboy", "schreiber"
+    expect(sectionCampusOf(at('School of COMM'), WITH_COMM)).toBe('WTC');
+  });
+
+  test('Rome, online, high-school and off-campus sections are on neither campus', () => {
+    expect(sectionCampusOf(at('JFRC Main', { section_number: '03' }), WITH_COMM)).toBeNull();
+    expect(sectionCampusOf(at('Online'), WITH_COMM)).toBeNull();
+    expect(sectionCampusOf(at('TBA', { section_number: '800' }), WITH_COMM)).toBeNull();
+    expect(sectionCampusOf(at('Off Campus'), WITH_COMM)).toBeNull();
+    expect(sectionCampusOf(at('TBA'), WITH_COMM)).toBeNull();
+    expect(sectionCampusOf(null, WITH_COMM)).toBeNull();
+  });
+
+  test("LOCUS's campus code wins over the room", () => {
+    expect(sectionCampusOf(at('TBA', { campus: 'WTC' }), WITH_COMM)).toBe('WTC');
+    expect(sectionCampusOf(at('TBA', { campus: 'LSC' }), [])).toBe('LSC');
+    expect(sectionCampusOf(at('Cuneo Hall', { campus: 'ROME' }), WITH_COMM)).toBeNull();
+  });
+});

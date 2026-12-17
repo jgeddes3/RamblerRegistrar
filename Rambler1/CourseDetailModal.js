@@ -4,7 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   getCourseSections, fetchCourseDetail, fetchWatches, addWatch, removeWatch,
   addCourseToPlan, removeCourseFromPlan, addSectionToSchedule, removeSectionFromSchedule, PLAN_TERM_CAP,
+  fetchBuildings,
 } from './firestore-data';
+import { sectionCampusOf } from './commute-utils';
 import { getInstructorRating, noRatingCopy, ratingsAttribution } from './ratings';
 import { FONT_ITALIC, STONE, WARN, FONT_SEMI, FONT, FONT_MED, MAROON, DANGER, OK, MAROON_WASH, SURFACE } from './theme';
 import { useAppContext } from './AppContext';
@@ -50,6 +52,7 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
   const [sections, setSections] = useState([]);
   const [sectionsLoading, setSectionsLoading] = useState(false);
   const [sectionsFailed, setSectionsFailed] = useState(false);
+  const [buildings, setBuildings] = useState([]); // for the campus preference
   const [profRatings, setProfRatings] = useState({});
   const [selectedSection, setSelectedSection] = useState(null);
   // Seat watches for this term: Set of watched class_number strings. Only the
@@ -162,11 +165,13 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
     }
 
     // Campus
+    // Only a section known to be on the preferred Chicago campus counts. A
+    // Rome, online or off-campus section, or a room that does not say, is on
+    // neither.
     if (prefs.campus && prefs.campus !== 'either') {
-      const building = (sec.building || '').toLowerCase();
-      const isWTC = building.includes('water tower') || building.includes('corboy') || building.includes('schreiber');
-      if (prefs.campus === 'lsc' && !isWTC) score += 1;
-      if (prefs.campus === 'wtc' && isWTC) score += 1;
+      const campus = sectionCampusOf(sec, buildings);
+      if (prefs.campus === 'lsc' && campus === 'LSC') score += 1;
+      if (prefs.campus === 'wtc' && campus === 'WTC') score += 1;
     }
 
     // How well it matches what the student told us, before the open-seat
@@ -212,6 +217,19 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
       loadSections();
     }
   }, [visible, course, singleSection, TERM.code]);
+
+  // The campus preference needs the buildings table to tell Lake Shore from
+  // Water Tower. Until it loads, campus adds nothing to a section's match.
+  const wantsCampus = prefs.campus === 'lsc' || prefs.campus === 'wtc';
+  useEffect(() => {
+    if (!visible || !wantsCampus || buildings.length) return undefined;
+    let live = true;
+    Promise.resolve()
+      .then(() => fetchBuildings())
+      .then((rows) => { if (live && Array.isArray(rows) && rows.length) setBuildings(rows); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [visible, wantsCampus, buildings.length]);
 
   // Seat watches: load the user's watches for this term each time the modal
   // opens. fetchWatches returns [] on failure, so this never throws.

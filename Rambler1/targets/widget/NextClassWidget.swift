@@ -6,6 +6,9 @@ import WidgetKit
 //
 // Tapping it opens the app on the day map for the class shown (WidgetLink).
 //
+// In a Smart Stack it comes to the front by itself before each class: every
+// entry tells iOS how much it matters at that moment (NextClass.relevance).
+//
 // It never talks to the network or to the app. Each time WidgetKit asks, it
 // reads the snapshot once and lays out a week of entries (Core/NextClass
 // works out which class is current and next at each one). The app asks for
@@ -14,6 +17,12 @@ import WidgetKit
 struct NextClassEntry: TimelineEntry {
   let date: Date
   let display: WidgetDisplay
+  /// 0...1, from Core/NextClass.relevance: how much this entry deserves the
+  /// top of a Smart Stack.
+  var score: Float = 0
+
+  /// What iOS reads. It holds until the next entry, which carries its own.
+  var relevance: TimelineEntryRelevance? { TimelineEntryRelevance(score: score) }
 }
 
 struct NextClassProvider: TimelineProvider {
@@ -31,7 +40,10 @@ struct NextClassProvider: TimelineProvider {
 
   private static func entry(_ read: SnapshotRead, at date: Date, calendar: Calendar) -> NextClassEntry {
     let content = NextClass.content(for: read, at: date, calendar: calendar)
-    return NextClassEntry(date: date, display: Display.make(content, at: date, calendar: calendar))
+    return NextClassEntry(
+      date: date,
+      display: Display.make(content, at: date, calendar: calendar),
+      score: NextClass.relevance(for: content, at: date, calendar: calendar))
   }
 
   func placeholder(in context: Context) -> NextClassEntry { Self.sample }

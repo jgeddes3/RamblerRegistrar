@@ -2,7 +2,7 @@
 // should show, and the words for it. Zero react / firebase / native.
 //
 // This is the JavaScript twin of the iOS widget's Swift core
-// (targets/widget/Core/NextClass.swift and WidgetDisplay.swift). The Android
+// (targets/widget/_shared/NextClass.swift and WidgetDisplay.swift). The Android
 // widget is drawn from JS, so it needs the same answers here. Keep the two in
 // step: the same snapshot at the same moment must read the same on both
 // phones. __tests__/widget-now.test.js replays the Swift tests' cases against

@@ -50,7 +50,7 @@ struct ClassDisplay: Equatable {
   /// One short line for the Lock Screen: "COMP 271 at 10:25 AM".
   let inline: String
   /// The weekday this class is on (1 = Sunday ... 7 = Saturday): a tap opens
-  /// that day's map in the app (Core/WidgetLink).
+  /// that day's map in the app (_shared/WidgetLink).
   let weekday: Int
 }
 
@@ -140,7 +140,7 @@ enum Display {
   }
 
   /// "at 2:00 PM" today, "tomorrow at 9:00 AM", "Wednesday at 9:00 AM".
-  private static func whenPhrase(_ o: ClassOccurrence, at now: Date, calendar: Calendar) -> String {
+  static func whenPhrase(_ o: ClassOccurrence, at now: Date, calendar: Calendar) -> String {
     let t = time(o.start, calendar: calendar)
     let away = daysAway(o.start, from: now, calendar: calendar)
     if away <= 0 { return "at \(t)" }

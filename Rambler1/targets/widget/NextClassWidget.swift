@@ -10,14 +10,14 @@ import WidgetKit
 // entry tells iOS how much it matters at that moment (NextClass.relevance).
 //
 // It never talks to the network or to the app. Each time WidgetKit asks, it
-// reads the snapshot once and lays out a week of entries (Core/NextClass
+// reads the snapshot once and lays out a week of entries (_shared/NextClass
 // works out which class is current and next at each one). The app asks for
 // a fresh timeline whenever it rewrites the snapshot.
 
 struct NextClassEntry: TimelineEntry {
   let date: Date
   let display: WidgetDisplay
-  /// 0...1, from Core/NextClass.relevance: how much this entry deserves the
+  /// 0...1, from _shared/NextClass.relevance: how much this entry deserves the
   /// top of a Smart Stack.
   var score: Float = 0
 

@@ -8,5 +8,9 @@ struct RamblerWidgetBundle: WidgetBundle {
     NextClassWidget()
     RegistrationWidget()
     RegistrationLiveActivity()
+    // Control Center buttons exist from iOS 18.
+    if #available(iOS 18.0, *) {
+      DayMapControl()
+    }
   }
 }

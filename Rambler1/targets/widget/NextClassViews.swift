@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The widget's faces. Plain SwiftUI: every word comes from Core/WidgetDisplay
+// The widget's faces. Plain SwiftUI: every word comes from _shared/WidgetDisplay
 // (tested there), and these only lay it out. One view per size:
 //   SmallClassView      Home Screen, small
 //   MediumClassView     Home Screen, medium: adds the rest of the day

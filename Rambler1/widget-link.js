@@ -12,7 +12,7 @@
 // a Saturday). No weekday means today.
 //
 // The scheme is written down in three places that must agree: here,
-// app.json ("scheme"), and the widget's Swift (targets/widget/Core/
+// app.json ("scheme"), and the widget's Swift (targets/widget/_shared/
 // WidgetLink.swift). __tests__/widget-constants.test.js checks them.
 
 export const LINK_SCHEME = 'ramblerregistrar';

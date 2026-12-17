@@ -42,6 +42,24 @@ public class RamblerWidgetBridgeModule: Module {
       return Self.sharedDefaults(appGroup)?.string(forKey: key)
     }
 
+    // The address an App Intent asked the app to open ("Open today's map"
+    // from Siri, Shortcuts or Control Center), or nil. Taking it clears it,
+    // and a note older than maxAgeSeconds is dropped: see PendingLink.swift
+    // in targets/widget/_shared, which writes it as "<seconds>|<url>".
+    AsyncFunction("takePendingLink") { (appGroup: String, key: String, maxAgeSeconds: Double) -> String? in
+      guard let defaults = Self.sharedDefaults(appGroup),
+            let stored = defaults.string(forKey: key)
+      else { return nil }
+      defaults.removeObject(forKey: key)
+      guard let bar = stored.firstIndex(of: "|"),
+            let written = TimeInterval(stored[stored.startIndex..<bar])
+      else { return nil }
+      let age = Date().timeIntervalSince1970 - written
+      guard age >= -5, age <= maxAgeSeconds else { return nil }
+      let url = String(stored[stored.index(after: bar)...])
+      return url.isEmpty ? nil : url
+    }
+
     // The registration countdown on the Lock Screen and in the Dynamic
     // Island. Answers with a word (see RegistrationCountdownActivity), never
     // throws. On the main queue: the request must come from the app while

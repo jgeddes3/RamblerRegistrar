@@ -430,7 +430,10 @@ const CourseDetailModal = ({ visible, course, section: singleSection, sections: 
                     )}
                     {/* Top row: section + badges (F-HI4: top-rated prof flag) */}
                     <View style={s.sectionTop}>
-                      <Text style={s.sectionNum}>Section {sec.section_number}</Text>
+                      <Text style={s.sectionNum}>
+                        Section {sec.section_number}
+                        {sec.class_number ? <Text style={s.classNumber}>  Class number {sec.class_number}</Text> : null}
+                      </Text>
                       <View style={s.badgeRow}>
                         {prof && prof.rating >= 4 ? (
                           <View style={s.topProfBadge}>
@@ -810,6 +813,8 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
+  // The number LOCUS asks for, beside the section it belongs to.
+  classNumber: { fontFamily: FONT, fontSize: 15, color: STONE },
   sectionNum: {
     fontFamily: FONT_SEMI,
     fontSize: 17,

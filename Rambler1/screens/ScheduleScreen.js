@@ -35,6 +35,7 @@ import { useWalkTimes, walkPairsFor } from '../walk-times';
 import { computeGraduationOutlook } from '../graduation-outlook';
 import { buildRecommendations } from '../recommend';
 import ScheduleGrid from '../components/ScheduleGrid';
+import RegisterInLocus from '../components/RegisterInLocus';
 import GenerateScheduleModal from '../components/GenerateScheduleModal';
 import ScheduleMapModal from '../components/ScheduleMapModal';
 import CourseDetailModal from '../CourseDetailModal';
@@ -198,6 +199,9 @@ const ModalSectionRow = ({ section, added, onPress, watching, canWatch, onToggle
     </View>
     <Text style={s.sectionInfo}>{meetingSummary(section)}</Text>
     <View style={s.sectionMeta}>
+      {section.class_number ? (
+        <Text style={s.sectionSeats}>Class number {section.class_number}</Text>
+      ) : null}
       {section.instructor ? <Text style={s.sectionInstructor}>{section.instructor}</Text> : null}
       {section.enrollment_cap > 0 ? (
         <Text style={s.sectionSeats}>
@@ -962,6 +966,13 @@ const ScheduleScreen = () => {
               </ScrollView>
             </View>
           )}
+
+          {/* The class numbers LOCUS asks for, with Copy and a link to LOCUS */}
+          <RegisterInLocus
+            sections={sections}
+            term={TERM}
+            registering={TERM.code === registrationTerm.code}
+          />
 
           <TouchableOpacity
             style={s.clearRow}

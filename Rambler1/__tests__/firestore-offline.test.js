@@ -27,7 +27,7 @@ import { WRITE_TIMEOUT_MS } from '../firestore-guards';
 import {
   saveSchedule, addUserCourse, submitFeedback, removeWatch,
   fetchCourses, fetchBuildings, fetchProgramRequirementRowsLean,
-  getCourseSections, addCourseToPlan, removeCourseFromPlan, fetchPlans,
+  getCourseSections, addCourseToPlan, removeCourseFromPlan, fetchPlans, saveUserProfile,
   getSectionsForCourses,
 } from '../firestore-data';
 
@@ -169,5 +169,29 @@ describe('a collection read that comes back empty from cache (offline)', () => {
   test('fetchPlans still returns {} for a user who really has no plans', async () => {
     fs.getDocs.mockResolvedValue(snapOf([]));
     expect(await fetchPlans('u1')).toEqual({});
+  });
+});
+
+describe("a new account's profile (sign-up)", () => {
+  test('is written without first asking the server whether one exists', async () => {
+    fs.setDoc.mockResolvedValue();
+    const res = await saveUserProfile('u1', { graduationYear: '2028' }, undefined, { isNew: true });
+    expect(res).toEqual({ success: true });
+    expect(fs.getDoc).not.toHaveBeenCalled();
+    expect(fs.setDoc.mock.calls[0][1]).toMatchObject({ graduationYear: '2028', createdAt: 'ts' });
+  });
+
+  test('is handed to Firestore before the call yields, so later reads see it', () => {
+    fs.setDoc.mockReturnValue(never());
+    saveUserProfile('u1', { graduationYear: '2028' }, undefined, { isNew: true });
+    expect(fs.setDoc).toHaveBeenCalledTimes(1);
+  });
+
+  test('any other save still checks, and stamps createdAt only on a missing profile', async () => {
+    fs.getDoc.mockResolvedValue({ exists: () => true });
+    fs.setDoc.mockResolvedValue();
+    await saveUserProfile('u1', { graduationYear: '2029' });
+    expect(fs.getDoc).toHaveBeenCalledTimes(1);
+    expect(fs.setDoc.mock.calls[0][1]).not.toHaveProperty('createdAt');
   });
 });

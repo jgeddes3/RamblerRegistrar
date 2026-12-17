@@ -89,14 +89,14 @@ export const initDatabase = async () => {
     );
   `);
 
-  // First launch (empty cache): onboarding needs the catalog, so wait for it.
-  // Every later launch opens on the cached catalog straight away and
-  // refreshes it in the background — startup no longer waits on the network.
-  if (await cacheIsEmpty()) {
-    await syncFromServer();
-  } else {
-    syncFromServer();
-  }
+  // Startup never waits on the network. Later launches open on the cached
+  // catalog and refresh it in the background. The first launch (empty cache)
+  // downloads behind the app too: holding the splash for ~3.6k document reads
+  // is what made a new install look frozen before it had shown anything.
+  // Whoever needs the catalog waits for the part they need: ensurePrograms
+  // (ProgramSelect), ensureCatalog (CourseSelect), and the readers below
+  // while a first download is in flight.
+  syncFromServer();
 
   return db;
 };
@@ -109,7 +109,9 @@ export const initDatabase = async () => {
 // and repopulates the SAME sqlite tables/columns as before, so
 // ProgramSelect / CourseSelect / instant search keep working unchanged.
 
-const runSync = async () => {
+// onProgramsLanded(): called once the program list is in the cache ahead of
+// the rest (first download only).
+const runSync = async (onProgramsLanded = () => {}) => {
   try {
     // Catalog reads require auth (anonymous counts). If auth isn't ready yet
     // (e.g. offline first launch), keep whatever is in the cache.
@@ -143,43 +145,31 @@ const runSync = async () => {
       if (row && row.n > 0) return; // No version doc — sync only when cache empty
     }
 
-    // ---- Bulk read from Firestore ----
-    const [courseSnap, programSnap] = await Promise.all([
-      getDocs(collection(firestore, 'courses')),
-      getDocs(collection(firestore, 'programs')),
-    ]);
-    if (courseSnap.empty || programSnap.empty) return; // Never replace the cache with half a catalog
+    const firstDownload = await cacheIsEmpty();
 
-    // Sequential integer ids for courses: courses.id is INTEGER PRIMARY KEY
-    // (a rowid alias — non-integer values are rejected by sqlite), so map
-    // course codes to synthetic integers for the id column and the
-    // program_courses join.
-    const courseIdByCode = new Map();
-    courseSnap.docs.forEach((c, i) => {
-      const code = c.data().code || c.id;
-      courseIdByCode.set(code, i + 1);
-    });
+    // ---- Bulk read from Firestore ----
+    // Both reads start together; the programs (a few hundred docs) are back
+    // well before the ~2,000 courses.
+    const coursesRead = getDocs(collection(firestore, 'courses'));
+    coursesRead.catch(() => {}); // handled where it is awaited below
+    const programSnap = await getDocs(collection(firestore, 'programs'));
+    if (programSnap.empty) return; // Never replace the cache with half a catalog
 
     // requiredCourses subcollections (no collection-group rule exists, so read
-    // per program)
-    const programCourses = [];
-    await Promise.all(
+    // per program). Started now, alongside the course read, instead of after
+    // it: the sync takes the longer of the two, not their sum.
+    const requiredRead = Promise.all(
       programSnap.docs.map(async (p) => {
         const programId = normalizeId(p.id);
-        if (typeof programId !== 'number') return; // programs.id is also INTEGER PK
+        if (typeof programId !== 'number') return []; // programs.id is also INTEGER PK
         const rcSnap = await getDocs(collection(firestore, 'programs', p.id, 'requiredCourses'));
-        for (const rc of rcSnap.docs) {
+        return rcSnap.docs.map((rc) => {
           const d = rc.data();
-          const courseId = courseIdByCode.get(d.courseCode || rc.id);
-          if (courseId === undefined) continue; // required course missing from catalog
-          programCourses.push({
-            program_id: programId,
-            course_id: courseId,
-            requirement_type: d.requirementType || 'required',
-          });
-        }
+          return { programId, courseCode: d.courseCode || rc.id, requirementType: d.requirementType || 'required' };
+        });
       })
     );
+    requiredRead.catch(() => {}); // handled where it is awaited below
 
     // ---- Build rows ----
     // Programs — id preserved from the Firestore doc id (numeric doc ids
@@ -202,6 +192,47 @@ const runSync = async () => {
         d.minCredits ?? null,
         d.description ?? null,
       ]);
+    }
+
+    // Multi-row statements: one awaited INSERT per row (~8,600 of them on a
+    // first launch) is what made the first start crawl.
+    const insertAll = async (table, columns, rows) => {
+      for (const { sql, params } of buildBatchInserts(table, columns, rows)) {
+        await db.runAsync(sql, params);
+      }
+    };
+    const PROGRAM_COLUMNS = ['id', 'name', 'type', 'degree', 'school', 'min_credits', 'description'];
+
+    // First download: the program list goes into the (empty) cache now, so
+    // the first sign-up screen can open while the courses are still on their
+    // way. No version is recorded and the course table stays empty, so a
+    // download that stops here is simply run again.
+    if (firstDownload) {
+      await rewriteCache(async () => {
+        await db.execAsync('DELETE FROM programs');
+        await insertAll('programs', PROGRAM_COLUMNS, programRows);
+      });
+      onProgramsLanded();
+    }
+
+    const [courseSnap, required] = await Promise.all([coursesRead, requiredRead]);
+    if (courseSnap.empty) return; // Never replace the cache with half a catalog
+
+    // Sequential integer ids for courses: courses.id is INTEGER PRIMARY KEY
+    // (a rowid alias — non-integer values are rejected by sqlite), so map
+    // course codes to synthetic integers for the id column and the
+    // program_courses join.
+    const courseIdByCode = new Map();
+    courseSnap.docs.forEach((c, i) => {
+      const code = c.data().code || c.id;
+      courseIdByCode.set(code, i + 1);
+    });
+
+    const programCourseRows = [];
+    for (const rc of required.flat()) {
+      const courseId = courseIdByCode.get(rc.courseCode);
+      if (courseId === undefined) continue; // required course missing from catalog
+      programCourseRows.push([rc.programId, courseId, rc.requirementType]);
     }
 
     // Courses — synthetic sequential integer id (courses.id is INTEGER PK).
@@ -232,92 +263,109 @@ const runSync = async () => {
       }
     }
 
-    const programCourseRows = programCourses.map((pc) => [pc.program_id, pc.course_id, pc.requirement_type]);
-
-    // Multi-row statements: one awaited INSERT per row (~8,600 of them on a
-    // first launch) is what made the first start crawl.
-    const insertAll = async (table, columns, rows) => {
-      for (const { sql, params } of buildBatchInserts(table, columns, rows)) {
-        await db.runAsync(sql, params);
-      }
-    };
-
     // ---- Clear and repopulate cache (single transaction) ----
-    // The sync can now run behind a live app, so readers wait on this gate
-    // instead of seeing the tables emptied or half refilled.
-    let openGate;
-    _writeGate = new Promise((resolve) => { openGate = resolve; });
-    try {
-      await db.execAsync('BEGIN');
-      try {
-        await db.execAsync('DELETE FROM program_courses');
-        await db.execAsync('DELETE FROM prerequisites');
-        await db.execAsync('DELETE FROM courses');
-        await db.execAsync('DELETE FROM programs');
+    const versionToStore = serverVersion || `firestore-${new Date().toISOString()}`;
+    await rewriteCache(async () => {
+      await db.execAsync('DELETE FROM program_courses');
+      await db.execAsync('DELETE FROM prerequisites');
+      await db.execAsync('DELETE FROM courses');
+      await db.execAsync('DELETE FROM programs');
 
-        await insertAll(
-          'programs',
-          ['id', 'name', 'type', 'degree', 'school', 'min_credits', 'description'],
-          programRows
-        );
-        await insertAll(
-          'courses',
-          ['id', 'code', 'name', 'credits', 'department', 'subject_area', 'learning_style',
-            'work_style', 'teaching_style', 'assessment_type', 'description', 'semester'],
-          courseRows
-        );
-        await insertAll('prerequisites', ['course_code', 'prerequisite_code'], prereqRows);
-        await insertAll('program_courses', ['program_id', 'course_id', 'requirement_type'], programCourseRows);
+      await insertAll('programs', PROGRAM_COLUMNS, programRows);
+      await insertAll(
+        'courses',
+        ['id', 'code', 'name', 'credits', 'department', 'subject_area', 'learning_style',
+          'work_style', 'teaching_style', 'assessment_type', 'description', 'semester'],
+        courseRows
+      );
+      await insertAll('prerequisites', ['course_code', 'prerequisite_code'], prereqRows);
+      await insertAll('program_courses', ['program_id', 'course_id', 'requirement_type'], programCourseRows);
 
-        // Update local version (synthesize one when meta/catalog is missing so
-        // the empty-cache check keeps future launches cheap)
-        const versionToStore = serverVersion || `firestore-${new Date().toISOString()}`;
-        await db.runAsync(
-          `INSERT OR REPLACE INTO cache_metadata (key, value) VALUES ('catalog_version', ?)`,
-          [versionToStore]
-        );
-
-        await db.execAsync('COMMIT');
-        console.log(`Catalog synced from Firestore (version: ${versionToStore})`);
-      } catch (error) {
-        await db.execAsync('ROLLBACK').catch(() => {});
-        throw error;
-      }
-    } finally {
-      _writeGate = null;
-      openGate();
-    }
+      // Update local version (synthesize one when meta/catalog is missing so
+      // the empty-cache check keeps future launches cheap)
+      await db.runAsync(
+        `INSERT OR REPLACE INTO cache_metadata (key, value) VALUES ('catalog_version', ?)`,
+        [versionToStore]
+      );
+    });
+    console.log(`Catalog synced from Firestore (version: ${versionToStore})`);
   } catch (error) {
     console.log('Catalog sync skipped (offline or error):', error.message);
     // App will use whatever is in the local cache
   }
 };
 
+// Set while a sync is rewriting the tables; readers wait for it.
+let _writeGate = null;
+const settled = async () => {
+  if (_writeGate) await _writeGate;
+};
+
+// Run `write` as one transaction. The sync runs behind a live app, so readers
+// wait on the gate instead of seeing the tables emptied or half refilled.
+const rewriteCache = async (write) => {
+  let openGate;
+  _writeGate = new Promise((resolve) => { openGate = resolve; });
+  try {
+    await db.execAsync('BEGIN');
+    try {
+      await write();
+      await db.execAsync('COMMIT');
+    } catch (error) {
+      await db.execAsync('ROLLBACK').catch(() => {});
+      throw error;
+    }
+  } finally {
+    _writeGate = null;
+    openGate();
+  }
+};
+
 // One sync at a time: callers that arrive while one is running share it.
 let _syncPromise = null;
+// Settles once the sync in flight has the program list in the cache (a first
+// download writes it ahead of the rest), or has ended.
+let _programsLanded = Promise.resolve();
 export const syncFromServer = () => {
   if (!_syncPromise) {
-    _syncPromise = runSync().finally(() => { _syncPromise = null; });
+    let landed;
+    _programsLanded = new Promise((resolve) => { landed = resolve; });
+    _syncPromise = runSync(landed).finally(() => { landed(); _syncPromise = null; });
   }
   return _syncPromise;
 };
 
-const cacheIsEmpty = async () => {
-  const row = await db.getFirstAsync('SELECT COUNT(*) AS n FROM courses');
+const tableIsEmpty = async (table) => {
+  const row = await db.getFirstAsync(`SELECT COUNT(*) AS n FROM ${table}`);
   return !row || !row.n;
 };
+const cacheIsEmpty = () => tableIsEmpty('courses');
 
-// For screens that found the cache empty (e.g. the first launch was offline):
-// try the sync again now. Cheap no-op when there is a catalog.
+// For screens that found the cache empty (first launch still downloading, or
+// it was offline): wait for the download in flight, or try it again now.
+// Cheap no-op when there is a catalog.
 export const ensureCatalog = async () => {
   if (!db) return;
   if (await cacheIsEmpty()) await syncFromServer();
 };
 
-// Set while a sync is rewriting the tables; readers wait for it.
-let _writeGate = null;
-const settled = async () => {
-  if (_writeGate) await _writeGate;
+// The same for ProgramSelect, which needs only the program list: on a first
+// launch that is ready long before the whole catalog.
+export const ensurePrograms = async () => {
+  if (!db) return;
+  if (!(await tableIsEmpty('programs'))) return;
+  syncFromServer();
+  await _programsLanded;
+};
+
+// Before a read: with nothing in `table` yet and a download in flight (first
+// launch), wait for it rather than answer "nothing" to a screen that would
+// keep that answer.
+const ready = async (table) => {
+  await settled();
+  if (!_syncPromise || !(await tableIsEmpty(table))) return;
+  await (table === 'programs' ? _programsLanded : _syncPromise);
+  await settled();
 };
 
 const getLocalCatalogVersion = async () => {
@@ -332,7 +380,7 @@ const getLocalCatalogVersion = async () => {
 // =============================================================================
 
 export const fetchPrograms = async (type) => {
-  await settled();
+  await ready('programs');
   if (type) {
     return await db.getAllAsync('SELECT * FROM programs WHERE type = ? ORDER BY name', [type]);
   }
@@ -340,12 +388,12 @@ export const fetchPrograms = async (type) => {
 };
 
 export const fetchCourses = async () => {
-  await settled();
+  await ready('courses');
   return await db.getAllAsync('SELECT * FROM courses ORDER BY code');
 };
 
 export const fetchProgramCourses = async (programId) => {
-  await settled();
+  await ready('courses');
   return await db.getAllAsync(
     `SELECT c.*, pc.requirement_type FROM courses c
      JOIN program_courses pc ON c.id = pc.course_id

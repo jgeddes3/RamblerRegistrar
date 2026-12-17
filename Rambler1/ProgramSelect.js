@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, Image, ActivityIndicator, TouchableOpacity, Platform, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { fetchPrograms, ensureCatalog } from './Database';
+import { fetchPrograms, ensurePrograms } from './Database';
 import { useAppContext } from './AppContext';
 import CustomLongButton1 from './styleComponents/CustomLongButton1';
 import { ScrollView } from 'react-native';
@@ -36,9 +36,10 @@ const ProgramSelect =() => {
   const loadPrograms = () => {
     setLoading(true);
     setError('');
-    // ensureCatalog: if the local catalog is empty (first launch was offline),
-    // try the download again now instead of showing an empty list forever.
-    ensureCatalog()
+    // ensurePrograms: on a first launch the catalog is still downloading
+    // (wait for the program list, which arrives first), or the launch was
+    // offline (try the download again now instead of showing an empty list).
+    ensurePrograms()
       .then(() => Promise.all([fetchPrograms('major'), fetchPrograms('minor')]))
       .then(([majorData, minorData]) => {
         setPrograms(majorData);

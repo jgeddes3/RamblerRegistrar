@@ -7,7 +7,8 @@ import { useAppContext } from './AppContext';
 import { upgradeAnonymousAccount } from './auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveUserProfile, addUserCourse, saveQuizResults } from './firestore-data';
-import { saveSignupData, storePendingSignup } from './signup-save';
+import { startSignupSave } from './signup-save';
+import { isDeletingAccount } from './account-deletion';
 import { POLICY_VERSION } from './privacy-policy-content';
 import { TERMS_VERSION, TERMS_TITLE, TERMS_SECTIONS } from './terms-content';
 import PrivacyPolicyModal from './components/PrivacyPolicyModal';
@@ -21,7 +22,13 @@ import { clearDraft } from './onboarding';
 import Tappable from './components/ui/Tappable';
 
 const CLASS_YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
-const SIGNUP_SAVE_API = { saveUserProfile, saveQuizResults, addUserCourse };
+// isNew: the account was created a moment ago, so the profile write goes out
+// without first asking the server whether a profile exists.
+const SIGNUP_SAVE_API = {
+  saveUserProfile: (uid, profile) => saveUserProfile(uid, profile, undefined, { isNew: true }),
+  saveQuizResults,
+  addUserCourse,
+};
 
 // Space under a picker, holding its error when there is one.
 const FieldFoot = ({ error }) => (
@@ -81,10 +88,11 @@ const AccountSetup =() => {
       setIsHonors(isHonors);
       setIsAthlete(isAthlete);
 
-      // Save onboarding selections: profile, quiz and taken courses at once,
-      // so a bad connection costs one write timeout here, not one per save.
-      // Whatever didn't save is kept on the phone; PendingSaveBanner retries
-      // it and tells the user if it still won't go through.
+      // Onboarding selections: profile, quiz and taken courses, saved behind
+      // the app as it opens (see startSignupSave) rather than holding this
+      // button until the server has acknowledged every write. They are kept
+      // on the phone until saved; PendingSaveBanner retries what didn't go
+      // through and tells the user if it still won't.
       const signupData = {
         profile: {
           selectedProgramId: selectedProgram?.id || null,
@@ -111,10 +119,7 @@ const AccountSetup =() => {
           : null,
         courseCodes: (selectedCourses || []).map((course) => course.code),
       };
-      const saved = await saveSignupData(firebaseUser.uid, signupData, SIGNUP_SAVE_API);
-      if (!saved.ok) {
-        await storePendingSignup(AsyncStorage, firebaseUser.uid, saved.remaining).catch(() => {});
-      }
+      startSignupSave(firebaseUser.uid, signupData, SIGNUP_SAVE_API, AsyncStorage, { shouldStop: isDeletingAccount });
       // linkWithCredential preserves the uid, so onAuthStateChanged does NOT
       // fire after upgrading an anonymous account — update context explicitly
       // so App.js switches from AuthStack to MainTabs.
@@ -128,7 +133,7 @@ const AccountSetup =() => {
       clearDraft(AsyncStorage);
       // The user accepted both documents in this flow — reflect it in context
       // so the App.js consent gate doesn't re-prompt right after signup. If
-      // the profile write above failed, the gate re-prompts on next cold start.
+      // the profile write never lands, the gate re-prompts on a later cold start.
       setPrivacyPolicyVersion(POLICY_VERSION);
       setTermsVersion(TERMS_VERSION);
       if (saleOptOut) setDataSaleOptOut(true);

@@ -24,7 +24,8 @@ jest.mock('../AppContext', () => ({
 }));
 
 import PendingSaveBanner from '../components/PendingSaveBanner';
-import { PENDING_SIGNUP_KEY } from '../signup-save';
+import { PENDING_SIGNUP_KEY, startSignupSave } from '../signup-save';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PENDING = JSON.stringify({ uid: 'u1', remaining: { profile: { graduationYear: '2028' }, quiz: null, courseCodes: [] } });
 
@@ -99,4 +100,27 @@ test('stands down while the account is being deleted', async () => {
   await new Promise((r) => setTimeout(r, 20));
   expect(mockServerState).not.toHaveBeenCalled();
   expect(mockSave).not.toHaveBeenCalled();
+});
+
+test('a signup that is still saving is waited for, not sent a second time', async () => {
+  // AccountSetup started the save and opened the app; this banner mounts with it.
+  let finish;
+  const api = {
+    saveUserProfile: jest.fn(() => new Promise((r) => { finish = r; })),
+    saveQuizResults: jest.fn(async () => ({ success: true })),
+    addUserCourse: jest.fn(async () => ({ success: true })),
+  };
+  const saving = startSignupSave('u1', { profile: { graduationYear: '2028' }, quiz: null, courseCodes: [] }, api, AsyncStorage);
+  await render(<PendingSaveBanner retryDelays={[]} />);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(mockStore.has(PENDING_SIGNUP_KEY)).toBe(true);
+  expect(mockServerState).not.toHaveBeenCalled();
+  expect(mockSave).not.toHaveBeenCalled();
+
+  finish({ success: true });
+  await saving;
+  await new Promise((r) => setTimeout(r, 20));
+  expect(mockStore.has(PENDING_SIGNUP_KEY)).toBe(false);
+  expect(mockServerState).not.toHaveBeenCalled(); // nothing was left to retry
+  expect(screen.queryByText(/aren't saved yet/)).toBeNull();
 });

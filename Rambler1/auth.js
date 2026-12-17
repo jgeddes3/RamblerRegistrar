@@ -32,7 +32,7 @@ export const signOut = async () => {
   // user fires onAuthStateChanged with isAnonymous:true, which AppContext
   // treats as logged out. Never throw — sign-out itself already succeeded.
   try {
-    await signInAnonymously(auth);
+    await signInFreshAnonymous();
   } catch (error) {
     console.log('Anonymous re-sign-in after sign-out skipped:', error.message);
   }
@@ -61,7 +61,7 @@ export const reauthenticate = async (password) => {
 export const deleteCurrentAccount = async () => {
   await deleteUser(signedInAccount());
   try {
-    await signInAnonymously(auth);
+    await signInFreshAnonymous();
   } catch (error) {
     console.log('Anonymous sign-in after account deletion skipped:', error.message);
   }
@@ -98,6 +98,31 @@ const waitForAuthReady = () =>
     );
   });
 
+// Anonymous sessions created in this launch. AppContext checks a restored
+// session that looks anonymous with the server (it may be a stale copy of a
+// real account, B11); one created here a moment ago is what it looks like,
+// and that check is a round trip the first launch and every sign-out waited on.
+// `minting` covers the moment between the SDK telling its listeners about the
+// new user and signInAnonymously returning it to us: no session existed when
+// the sign-in started, so an anonymous user seen meanwhile is the new one.
+const freshAnonymous = new Set();
+let minting = 0;
+export const isFreshAnonymous = (user) =>
+  !!user && user.isAnonymous === true && (minting > 0 || freshAnonymous.has(user.uid));
+
+// Only call with no session at all: signInAnonymously hands back an existing
+// anonymous user as it is.
+const signInFreshAnonymous = async () => {
+  minting += 1;
+  try {
+    const credential = await signInAnonymously(auth);
+    if (credential.user) freshAnonymous.add(credential.user.uid);
+    return credential.user;
+  } finally {
+    minting -= 1;
+  }
+};
+
 // Sign in anonymously at app launch so Firestore catalog reads are permitted
 // (security rules require any auth, anonymous counts). Waits for persisted
 // session restore first so we never mint a duplicate anonymous account over a
@@ -106,8 +131,7 @@ export const ensureAnonymousSignIn = async () => {
   try {
     const existing = auth.currentUser || (await waitForAuthReady());
     if (existing) return existing;
-    const credential = await signInAnonymously(auth);
-    return credential.user;
+    return await signInFreshAnonymous();
   } catch (error) {
     console.log('Anonymous sign-in skipped:', error.message);
     return null;
@@ -123,27 +147,32 @@ export const ensureAnonymousSignIn = async () => {
 export const upgradeAnonymousAccount = async (email, password, displayName) => {
   const current = auth.currentUser;
   let user;
-  if (current && current.isAnonymous) {
+  const linked = !!(current && current.isAnonymous);
+  if (linked) {
     const emailCredential = EmailAuthProvider.credential(email, password);
     const result = await linkWithCredential(current, emailCredential);
     user = result.user;
-    // Force a server reload so the persisted session snapshot records
-    // isAnonymous:false. Without this, the pre-link ANONYMOUS snapshot can
-    // survive in storage — the next cold start would restore a user that
-    // still looks anonymous and AppContext would treat it as logged out
-    // ("I signed up but it didn't keep me signed in", B11). reload() also
-    // re-persists the corrected user. Best-effort: signup already succeeded.
-    try {
-      await user.reload();
-    } catch (e) {
-      console.log('Post-link reload skipped:', e.message);
-    }
+    freshAnonymous.delete(user.uid);
   } else {
     const credential = await createUserWithEmailAndPassword(auth, email, password);
     user = credential.user;
   }
   if (displayName) {
     await updateProfile(user, { displayName });
+  }
+  // A server reload so the persisted session snapshot records
+  // isAnonymous:false. If the pre-link ANONYMOUS snapshot survived in
+  // storage, the next cold start would restore a user that still looks
+  // anonymous and AppContext would treat it as logged out ("I signed up but
+  // it didn't keep me signed in", B11). linkWithCredential already reloads
+  // and re-persists the user itself (firebase/auth: _forOperation ->
+  // _updateTokensIfNecessary(response, reload)), so this is a second pass,
+  // and sign-up no longer waits for it: it runs behind the app. AppContext
+  // repeats the check on a cold start if it never lands.
+  if (linked) {
+    Promise.resolve()
+      .then(() => user.reload())
+      .catch((e) => console.log('Post-link reload skipped:', e.message));
   }
   return user;
 };

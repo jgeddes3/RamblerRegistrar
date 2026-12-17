@@ -147,3 +147,75 @@ describe('races with a retry in flight', () => {
     expect(keepStillPending(remaining, null)).toEqual(remaining);
   });
 });
+
+describe('the first save, started as the new account enters the app', () => {
+  const { startSignupSave, settleFirstSave, settleRetry, forgetPendingCourse } = require('../signup-save');
+  const memory = () => {
+    const m = new Map();
+    return {
+      getItem: async (k) => (m.has(k) ? m.get(k) : null),
+      setItem: async (k, v) => { m.set(k, v); },
+      removeItem: async (k) => { m.delete(k); },
+    };
+  };
+  // An api whose profile save stays in flight until finish(result) is called.
+  const heldApi = () => {
+    let finish;
+    const a = api();
+    a.saveUserProfile.mockImplementation(() => new Promise((r) => { finish = r; }));
+    return { a, finish: (v) => finish(v) };
+  };
+
+  test('every write is handed over before the call returns, with the details on the phone meanwhile', async () => {
+    const storage = memory();
+    const { a, finish } = heldApi();
+    const done = startSignupSave('u1', DATA, a, storage);
+    // Nothing awaited yet: the app can open on screens that read these back.
+    expect(a.saveUserProfile).toHaveBeenCalledTimes(1);
+    expect(a.saveQuizResults).toHaveBeenCalledTimes(1);
+    expect(a.addUserCourse).toHaveBeenCalledTimes(2);
+    expect(await readPendingSignup(storage, 'u1')).toEqual(DATA); // closing the app now loses nothing
+
+    finish({ success: true });
+    expect((await done).ok).toBe(true);
+    expect(await readPendingSignup(storage, 'u1')).toBeNull();
+  });
+
+  test('what did not save stays on the phone for the banner to retry', async () => {
+    const storage = memory();
+    const a = api({ profile: [null] });
+    const res = await startSignupSave('u1', DATA, a, storage);
+    expect(res.ok).toBe(false);
+    expect(await readPendingSignup(storage, 'u1')).toEqual({ profile: DATA.profile, quiz: null, courseCodes: [] });
+  });
+
+  test('a course removed while the save ran is not stored back', async () => {
+    const storage = memory();
+    const a = api({ course: { 'COMP 170': [null], 'MATH 131': [null] } });
+    const { finish } = (() => {
+      let f;
+      a.saveUserProfile.mockImplementation(() => new Promise((r) => { f = r; }));
+      return { finish: (v) => f(v) };
+    })();
+    const done = startSignupSave('u1', DATA, a, storage);
+    await forgetPendingCourse(storage, 'u1', 'COMP 170');
+    finish({ success: true });
+    await done;
+    expect((await readPendingSignup(storage, 'u1')).courseCodes).toEqual(['MATH 131']);
+  });
+
+  test('account deletion and the banner can wait for it', async () => {
+    const storage = memory();
+    const { a, finish } = heldApi();
+    const order = [];
+    startSignupSave('u1', DATA, a, storage).then(() => order.push('saved'));
+    const first = settleFirstSave().then(() => order.push('first settled'));
+    const retry = settleRetry().then(() => order.push('retry settled'));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(order).toEqual([]);
+    finish({ success: true });
+    await Promise.all([first, retry]);
+    expect(order[0]).toBe('saved');
+    await settleFirstSave(); // nothing in flight: resolves at once
+  });
+});

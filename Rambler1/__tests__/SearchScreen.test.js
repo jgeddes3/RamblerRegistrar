@@ -11,6 +11,10 @@ jest.mock('../firestore-data', () => ({
   searchByInstructor: jest.fn(async () => []),
   addSectionToSchedule: (...a) => mockAddSection(...a),
   removeSectionFromSchedule: (...a) => mockRemoveSection(...a),
+  // Search reads what is on the schedule, to mark rows and check an add.
+  fetchSchedule: jest.fn(async () => ({ section_ids: [] })),
+  getSectionsByClassNumbers: jest.fn(async () => []),
+  subscribeScheduleChanges: jest.fn(() => () => {}),
 }));
 const mockAddSection = jest.fn();
 const mockRemoveSection = jest.fn();

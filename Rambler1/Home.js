@@ -806,6 +806,7 @@ const Home = () => {
         onClose={() => setMapVisible(false)}
         title="Today's Map"
         fixedDay={JS_DOW_TO_DAY[now.getDay()]}
+        markNext
         sections={todaySections}
         events={eventRows}
         buildings={buildings}

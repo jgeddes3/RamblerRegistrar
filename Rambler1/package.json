@@ -7,7 +7,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "jest"
+    "test": "jest",
+    "test:swift": "swift test --package-path targets",
+    "widget:preview": "mkdir -p targets/.build/preview && xcrun swiftc -O -o targets/.build/preview/render targets/widget-preview/main.swift targets/widget/Core/*.swift targets/widget/Palette.swift targets/widget/NextClassViews.swift && targets/.build/preview/render __tests__/fixtures/widget-snapshot-v1.json targets/.build/preview"
   },
   "jest": {
     "preset": "jest-expo",
@@ -17,6 +19,7 @@
     "testTimeout": 20000
   },
   "dependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-picker/picker": "^2.11.4",
@@ -51,5 +54,12 @@
     "jest": "^29.7.0",
     "jest-expo": "^54.0.17"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "exclude": [
+        "@bacons/apple-targets"
+      ]
+    }
+  }
 }

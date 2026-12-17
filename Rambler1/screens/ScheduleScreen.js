@@ -33,7 +33,7 @@ import ScheduleMapModal from '../components/ScheduleMapModal';
 import CourseDetailModal from '../CourseDetailModal';
 import showAlert from '../alert';
 import { useToast } from '../components/ui/Toast';
-import { useRegistrationTerm, resolveRegistrationTerm, scheduleTermOptions } from '../term';
+import { useRegistrationTerm, resolveRegistrationTerm, scheduleTermOptions, termDatesFor } from '../term';
 import { afterModalDismiss } from '../modal-sequencing';
 import { writeCacheFile } from '../ics-export';
 import { STONE, FONT, FONT_SEMI, FONT_MED, MAROON, OK, WARN, DANGER, PARCHMENT } from '../theme';
@@ -45,7 +45,11 @@ const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 50 : StatusBar.currentHeight ||
 // component) so every screen agrees on it and follows the published terms.
 
 // Rough end-of-term for the ICS weekly RRULE UNTIL (mid-May / late Dec).
+// term.js owns the dates; the label rule stays as the fallback for a term
+// code it doesn't know.
 function getTermEndDate(term) {
+  const dates = termDatesFor(term);
+  if (dates) return dates.end;
   const year = parseInt(String(term.label).split(' ')[1], 10) || new Date().getFullYear();
   return term.label.startsWith('Spring') ? new Date(year, 4, 15) : new Date(year, 11, 20);
 }

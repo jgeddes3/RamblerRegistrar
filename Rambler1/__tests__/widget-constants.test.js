@@ -1,0 +1,95 @@
+// widget-constants.test.js — the names the app and its widget must agree on.
+// They are written down in more than one language (JS, the app config, and
+// the widget's Swift); the lint rule for that is this test.
+import fs from 'fs';
+import path from 'path';
+
+jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
+import { APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND } from '../widget-bridge';
+import { SNAPSHOT_VERSION } from '../widget-snapshot';
+import { LINK_SCHEME, DAY_MAP_HOST } from '../widget-link';
+
+const ROOT = path.join(__dirname, '..');
+const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo;
+
+test('the App Group is the bundle identifier with "group." in front', () => {
+  expect(APP_GROUP).toBe(`group.${appJson.ios.bundleIdentifier}`);
+});
+
+test('the app is entitled to the group it writes to', () => {
+  expect(appJson.ios.entitlements['com.apple.security.application-groups']).toEqual([APP_GROUP]);
+});
+
+test('the Swift module holds no names of its own: JS passes them in', () => {
+  const swift = fs.readFileSync(
+    path.join(ROOT, 'modules/rambler-widget-bridge/ios/RamblerWidgetBridgeModule.swift'), 'utf8');
+  for (const name of [APP_GROUP, SNAPSHOT_KEY, WIDGET_KIND]) expect(swift).not.toContain(`"${name}"`);
+  expect(swift).toContain('Name("RamblerWidgetBridge")');
+  for (const fn of ['writeSnapshot', 'clearSnapshot', 'readSnapshot']) expect(swift).toContain(`AsyncFunction("${fn}")`);
+});
+
+test('the local module is declared for autolinking under the class the Swift file defines', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules/rambler-widget-bridge/expo-module.config.json'), 'utf8'));
+  expect(config.apple.modules).toEqual(['RamblerWidgetBridgeModule']);
+});
+
+// ---- the widget target (targets/widget) ---------------------------------------
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const swiftString = (source, name) => {
+  const m = source.match(new RegExp(`static let ${name} = "([^"]*)"`));
+  return m ? m[1] : null;
+};
+
+test("the widget's Swift names match the app's", () => {
+  const swift = read('targets/widget/WidgetConstants.swift');
+  expect(swiftString(swift, 'appGroup')).toBe(APP_GROUP);
+  expect(swiftString(swift, 'snapshotKey')).toBe(SNAPSHOT_KEY);
+  expect(swiftString(swift, 'nextClassKind')).toBe(WIDGET_KIND);
+});
+
+test('the widget is registered under the kind the app asks to redraw, and reads the shared names', () => {
+  expect(read('targets/widget/NextClassWidget.swift')).toContain('StaticConfiguration(kind: WidgetConstants.nextClassKind');
+  const store = read('targets/widget/SnapshotStore.swift');
+  expect(store).toContain('UserDefaults(suiteName: WidgetConstants.appGroup)');
+  expect(store).toContain('forKey: WidgetConstants.snapshotKey');
+});
+
+test('the widget reads the snapshot version the app writes', () => {
+  const m = read('targets/widget/Core/ScheduleSnapshot.swift').match(/static let supportedVersion = (\d+)/);
+  expect(Number(m && m[1])).toBe(SNAPSHOT_VERSION);
+});
+
+test('the widget target: a widget, under the app\'s bundle id, entitled to the same group', () => {
+  // eslint-disable-next-line global-require
+  const target = require('../targets/widget/expo-target.config.js')(appJson);
+  expect(target.type).toBe('widget');
+  expect(target.bundleIdentifier).toBe('.widget'); // -> <app bundle id>.widget
+  expect(target.entitlements['com.apple.security.application-groups']).toEqual([APP_GROUP]);
+  expect(appJson.plugins).toContain('@bacons/apple-targets');
+});
+
+test("the plugin's own storage module stays out of the app: its pod needs iOS 16.4, the app supports 15.1", () => {
+  const pkg = JSON.parse(read('package.json'));
+  expect(pkg.expo.autolinking.exclude).toContain('@bacons/apple-targets');
+});
+
+test('Core stays Foundation-only so it can be tested on a Mac without the app', () => {
+  const dir = path.join(ROOT, 'targets/widget/Core');
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.swift'))) {
+    const imports = [...fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/^import (\w+)/gm)].map((m) => m[1]);
+    expect([file, imports]).toEqual([file, ['Foundation']]);
+  }
+});
+
+test('the link address: one scheme in the app config, JS and the widget', () => {
+  expect(appJson.scheme).toBe(LINK_SCHEME);
+  const swift = read('targets/widget/Core/WidgetLink.swift');
+  expect(swiftString(swift, 'scheme')).toBe(LINK_SCHEME);
+  expect(swiftString(swift, 'dayMapHost')).toBe(DAY_MAP_HOST);
+  expect(read('targets/widget/NextClassWidget.swift')).toContain('.widgetURL(WidgetLink.url(for: entry.display))');
+});
+
+test('the page the link opens is registered where the link handler sends it', () => {
+  expect(read('App.js')).toContain('<Stack.Screen name="DayMap" component={DayMapScreen}');
+  expect(read('components/WidgetLinkGate.js')).toContain("navigation.navigate('More', { screen: 'DayMap'");
+});

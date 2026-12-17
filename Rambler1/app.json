@@ -2,6 +2,7 @@
   "expo": {
     "name": "Rambler Registrar",
     "slug": "RamblerRegistrar",
+    "scheme": "ramblerregistrar",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -21,13 +22,19 @@
           "color": "#A30046",
           "defaultChannel": "seat-alerts"
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.johngeddes.ramblerregistrar",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.johngeddes.ramblerregistrar"
+        ]
       }
     },
     "android": {

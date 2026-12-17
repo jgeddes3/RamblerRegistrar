@@ -84,6 +84,9 @@ test('deletes the data, clears the phone, closes, then deletes the sign-in', asy
   expect(reauthenticate).toHaveBeenCalledWith('hunter22');
   expect(deleteAllUserData).toHaveBeenCalledWith('u1');
   expect(AsyncStorage.multiRemove).toHaveBeenCalled();
+  // What the phone keeps for the account goes too, the leave-by choice included.
+  expect(AsyncStorage.multiRemove.mock.calls[0][0]).toEqual(
+    expect.arrayContaining(['@rambler_saved_events', '@rambler_leave_by']));
   expect(onClose).toHaveBeenCalled();
 });
 

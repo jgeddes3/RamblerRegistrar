@@ -15,3 +15,9 @@ web-build/
 
 # Temporary files created by Metro to check the health of the file watcher
 .metro-health-check*
+
+# SwiftPM build output from `npm run test:swift` (targets/Package.swift)
+targets/.build/
+
+# Colour sets @bacons/apple-targets writes from expo-target.config.js at prebuild
+targets/*/Assets.xcassets/

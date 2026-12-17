@@ -35,6 +35,7 @@ import { useWalkTimes, walkPairsFor } from '../walk-times';
 import { computeGraduationOutlook } from '../graduation-outlook';
 import { buildRecommendations } from '../recommend';
 import ScheduleGrid from '../components/ScheduleGrid';
+import ErrorState from '../components/ErrorState';
 import RegisterInLocus from '../components/RegisterInLocus';
 import GenerateScheduleModal from '../components/GenerateScheduleModal';
 import ScheduleMapModal from '../components/ScheduleMapModal';
@@ -284,9 +285,13 @@ const ScheduleScreen = () => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  // The catalog search could not be read (shown instead of "No courses found").
+  const [searchFailed, setSearchFailed] = useState(false);
   const [pickedCourse, setPickedCourse] = useState(null); // {code, name}
   const [courseSections, setCourseSections] = useState(null);
   const [courseSectionsLoading, setCourseSectionsLoading] = useState(false);
+  // The picked course's sections could not be read (not "No sections").
+  const [sectionsFailed, setSectionsFailed] = useState(false);
   const debounceRef = useRef(null);
   const searchSeqRef = useRef(0); // bumped to invalidate pending/in-flight searches
   const pickSeqRef = useRef(0); // bumped to invalidate in-flight section fetches
@@ -599,8 +604,10 @@ const ScheduleScreen = () => {
     setQuery('');
     setResults([]);
     setSearchLoading(false);
+    setSearchFailed(false);
     setPickedCourse(null);
     setCourseSections(null);
+    setSectionsFailed(false);
   };
 
   const onSearchChange = (text) => {
@@ -609,15 +616,18 @@ const ScheduleScreen = () => {
     setCourseSections(null);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const seq = ++searchSeqRef.current;
+    setSearchFailed(false);
     if (!text.trim()) { setResults([]); setSearchLoading(false); return; }
     setSearchLoading(true);
     debounceRef.current = setTimeout(async () => {
-      let found = [];
+      // null = the catalog could not be read: not the same as no match.
+      let found = null;
       try {
-        found = (await searchCourses(text.trim())) || [];
-      } catch (e) { found = []; }
+        found = await searchCourses(text.trim());
+      } catch (e) { found = null; }
       if (seq !== searchSeqRef.current) return; // stale: closed, unmounted, or newer query
-      setResults(found.slice(0, 40));
+      setSearchFailed(found === null);
+      setResults((found || []).slice(0, 40));
       setSearchLoading(false);
     }, 250);
   };
@@ -626,15 +636,18 @@ const ScheduleScreen = () => {
     const seq = ++pickSeqRef.current;
     setPickedCourse(course);
     setCourseSections(null);
+    setSectionsFailed(false);
     setCourseSectionsLoading(true);
-    let secs = [];
+    // null = the sections could not be read: not the same as none offered.
+    let secs = null;
     try {
-      secs = (await getCourseSections(TERM.code, course.code)) || [];
+      secs = await getCourseSections(TERM.code, course.code);
     } catch (e) {
-      secs = [];
+      secs = null;
     }
     if (seq !== pickSeqRef.current) return; // stale: another course picked, back-to-results, or modal closed
-    setCourseSections(secs);
+    setSectionsFailed(secs === null);
+    setCourseSections(secs || []);
     setCourseSectionsLoading(false);
   };
 
@@ -1162,6 +1175,12 @@ const ScheduleScreen = () => {
                   )}
                   contentContainerStyle={{ paddingBottom: 30 }}
                 />
+              ) : sectionsFailed ? (
+                <ErrorState
+                  title={`${pickedCourse.code} sections could not be loaded`}
+                  message="Check your connection. This does not mean the course has no sections."
+                  onRetry={() => pickCourse(pickedCourse)}
+                />
               ) : (
                 <Text style={s.noMatchText}>No sections for {TERM.label}</Text>
               )}
@@ -1220,6 +1239,12 @@ const ScheduleScreen = () => {
               }}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: 30 }}
+            />
+          ) : searchFailed ? (
+            <ErrorState
+              title="The course search could not be loaded"
+              message="Check your connection. This does not mean no course matches."
+              onRetry={() => onSearchChange(query)}
             />
           ) : query.trim().length > 0 ? (
             <Text style={s.noMatchText}>No courses found</Text>

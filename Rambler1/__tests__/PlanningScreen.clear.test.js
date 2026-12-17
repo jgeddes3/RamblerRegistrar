@@ -8,6 +8,7 @@ const mockSavePlan = jest.fn();
 const mockFetchPlans = jest.fn();
 jest.mock('../firestore-data', () => ({
   fetchPlans: (...a) => mockFetchPlans(...a),
+  fetchPlansOrNull: (...a) => mockFetchPlans(...a), // what the page reads: null when the read fails
   savePlan: (...a) => mockSavePlan(...a),
   addCourseToPlan: jest.fn(),
   removeCourseFromPlan: jest.fn(),

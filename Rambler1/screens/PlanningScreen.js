@@ -18,7 +18,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppContext } from '../AppContext';
 import {
-  fetchPlans, addCourseToPlan, removeCourseFromPlan, savePlan, searchCourses,
+  fetchPlansOrNull, addCourseToPlan, removeCourseFromPlan, savePlan, searchCourses,
   fetchDegreeProgress, fetchUserCoreProgress, fetchPrerequisites, PLAN_TERM_CAP,
 } from '../firestore-data';
 import { planSemesters, allPlannedCodes, planOrderingIssues, termLabelFor } from '../plan-utils';
@@ -29,6 +29,7 @@ import { buildRecommendations } from '../recommend';
 import { FONT, MAROON, EYEBROW, STONE, FONT_SEMI, FONT_MED, OK, WARN, DANGER, PARCHMENT, MAROON_WASH } from '../theme';
 import showAlert from '../alert';
 import WhatIfModal from '../components/WhatIfModal';
+import ErrorState from '../components/ErrorState';
 import { useToast } from '../components/ui/Toast';
 import { slopTo } from '../components/ui/hitSlop';
 
@@ -56,6 +57,11 @@ const PlanningScreen = () => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  // The course search could not be read (not the same as no match).
+  const [searchFailed, setSearchFailed] = useState(false);
+  // The saved plan could not be read: showing every semester as "Nothing
+  // planned yet" would be untrue, and adding to it would be planning blind.
+  const [loadFailed, setLoadFailed] = useState(false);
   const debounceRef = useRef(null);
   const seqRef = useRef(0);
 
@@ -64,7 +70,7 @@ const PlanningScreen = () => {
   const load = useCallback(async (isActive) => {
     if (!uid) return;
     const [planMap, degreeProgress, coreProgress, ...additional] = await Promise.all([
-      fetchPlans(uid),
+      fetchPlansOrNull(uid), // null = the read failed
       selectedProgram && selectedProgram.id !== 'undecided'
         ? fetchDegreeProgress(uid, selectedProgram.id).catch(() => null)
         : null,
@@ -73,6 +79,7 @@ const PlanningScreen = () => {
       ...((selectedMinors || []).map((m) => fetchDegreeProgress(uid, m.id).catch(() => null))),
     ]);
     if (!isActive()) return;
+    setLoadFailed(planMap === null);
     setPlans(planMap || {});
     setPlanning({
       degreeProgress: degreeProgress && !degreeProgress.error ? degreeProgress : null,
@@ -182,6 +189,7 @@ const PlanningScreen = () => {
     setAddTarget(termCode);
     setQuery('');
     setResults([]);
+    setSearchFailed(false);
   };
   const closeAdd = () => {
     seqRef.current += 1;
@@ -190,19 +198,22 @@ const PlanningScreen = () => {
     setQuery('');
     setResults([]);
     setSearchLoading(false);
+    setSearchFailed(false);
   };
 
   const onSearchChange = (text) => {
     setQuery(text);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const seq = ++seqRef.current;
+    setSearchFailed(false);
     if (!text.trim()) { setResults([]); setSearchLoading(false); return; }
     setSearchLoading(true);
     debounceRef.current = setTimeout(async () => {
-      let found = [];
-      try { found = (await searchCourses(text.trim())) || []; } catch (e) { found = []; }
+      let found = null; // null = the catalog could not be read
+      try { found = await searchCourses(text.trim()); } catch (e) { found = null; }
       if (seq !== seqRef.current) return;
-      setResults(found.slice(0, 25));
+      setSearchFailed(found === null);
+      setResults((found || []).slice(0, 25));
       setSearchLoading(false);
     }, 250);
   };
@@ -329,6 +340,20 @@ const PlanningScreen = () => {
       <View style={s.centerWrap}>
         <ActivityIndicator size="large" color={MAROON} />
         <Text style={s.loadingText}>Loading your plan...</Text>
+      </View>
+    );
+  }
+  if (loadFailed) {
+    return (
+      <View style={s.centerWrap}>
+        <ErrorState
+          title="Your plan could not be loaded"
+          message="Check your connection. What you planned is still saved."
+          onRetry={() => {
+            setLoading(true);
+            load(() => true);
+          }}
+        />
       </View>
     );
   }
@@ -514,6 +539,17 @@ const PlanningScreen = () => {
                     </TouchableOpacity>
                   ))}
                 </>
+              ) : null}
+              {searchFailed ? (
+                <ErrorState
+                  variant="banner"
+                  title="The course search could not be loaded"
+                  message="Check your connection. This does not mean no course matches."
+                  onRetry={() => onSearchChange(query)}
+                />
+              ) : null}
+              {!searchFailed && !searchLoading && query.trim() && results.length === 0 ? (
+                <Text style={s.resultName}>No course matches “{query.trim()}”. Try the course code, like PHIL 181.</Text>
               ) : null}
               {results.map((course) => {
                 const already = plannedEverywhere.has(String(course.code).toUpperCase());

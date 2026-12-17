@@ -68,11 +68,19 @@ Authentication) in Google Cloud's United States region. Google acts as our
 hosting provider and processes data on our behalf under its
 [privacy commitments](https://firebase.google.com/support/privacy).
 
-Two features send limited data to other services:
+Four features send limited data to other services:
 
 - **Address lookup:** when you save a home address, the address text is sent to
   OpenStreetMap's Nominatim geocoding service to find its coordinates
   ([OSMF privacy policy](https://wiki.osmfoundation.org/wiki/Privacy_Policy)).
+- **Route lines on the day map:** when the day map draws the path between your
+  classes, the coordinates of those buildings, and of your home address if you
+  saved one, are sent to an OpenStreetMap routing server
+  (routing.openstreetmap.de) to get the path.
+- **Walking times (iPhone):** the coordinates of the campus buildings on your
+  schedule, and of your home address if you saved one, are sent to Apple Maps
+  to get walking times
+  ([Apple privacy policy](https://www.apple.com/legal/privacy/)).
 - **Seat-alert delivery:** push notifications are delivered through Expo's
   notification service ([Expo privacy policy](https://expo.dev/privacy)).
 

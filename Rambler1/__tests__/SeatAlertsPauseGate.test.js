@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 jest.mock('../firestore-data', () => ({
   saveUserProfile: jest.fn(async () => ({ success: true })),
   fetchWatches: jest.fn(async () => [{ class_number: '1' }, { class_number: '2' }]),
+  subscribeWatchChanges: jest.fn(() => () => {}),
 }));
 jest.mock('../push', () => ({ registerAndSaveToken: jest.fn(async () => 'ExponentPushToken[abc]') }));
 const mockSetTile = jest.fn(async () => true);

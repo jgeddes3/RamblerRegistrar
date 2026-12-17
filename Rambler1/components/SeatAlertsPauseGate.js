@@ -16,7 +16,7 @@ import { AppState, Linking, View, Text, TouchableOpacity, StyleSheet } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAppContext } from '../AppContext';
-import { saveUserProfile, fetchWatches } from '../firestore-data';
+import { saveUserProfile, fetchWatches, subscribeWatchChanges } from '../firestore-data';
 import { registerAndSaveToken } from '../push';
 import {
   parseSeatAlertsLink, useSeatAlertsPause, hydrateSeatAlertsPause, setSeatAlertsPaused, syncSeatAlertsTile,
@@ -92,7 +92,8 @@ export default function SeatAlertsPauseGate() {
     };
   }, []);
 
-  // How many classes are watched, for the tile: on arrival and on return.
+  // How many classes are watched, for the tile: on arrival, on return, and
+  // whenever a watch is added or removed.
   useEffect(() => {
     if (!uid) return undefined;
     let active = true;
@@ -103,9 +104,11 @@ export default function SeatAlertsPauseGate() {
     };
     count();
     const sub = AppState.addEventListener('change', (next) => { if (next === 'active') count(); });
+    const stop = subscribeWatchChanges(count);
     return () => {
       active = false;
       sub.remove();
+      stop();
     };
   }, [uid]);
 

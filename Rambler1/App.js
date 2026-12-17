@@ -17,6 +17,7 @@ import DeviceScheduleGate from './components/DeviceScheduleGate';
 import CalendarSyncGate from './components/CalendarSyncGate';
 import RegistrationWidgetGate from './components/RegistrationWidgetGate';
 import RegistrationDayGate from './components/RegistrationDayGate';
+import SeatWatchWidgetGate from './components/SeatWatchWidgetGate';
 import SeatAlertBanner from './components/SeatAlertBanner';
 import SeatAlertsPauseGate from './components/SeatAlertsPauseGate';
 import { hydrateSeatAlertsPause } from './seat-alerts-pause';
@@ -435,6 +436,8 @@ const App = () => {
       <RegistrationWidgetGate />
       {/* Android: the pinned countdown to the student's registration window. */}
       <RegistrationDayGate />
+      {/* Android: the home-screen list of classes being watched for a seat. */}
+      <SeatWatchWidgetGate />
       <View style={{ flex: 1, backgroundColor: MAROON }} onLayout={onLayoutRootView}>
         <NavigationContainer
           theme={{

@@ -23,7 +23,9 @@ import { requestWidgetUpdate } from 'react-native-android-widget';
 import { widgetContent, widgetDisplay } from './widget-now';
 import { TodayWidget } from './components/TodayWidget';
 
-import { ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY, NEXT_CLASS_SNAPSHOT_KEY } from './widget-android-names';
+import {
+  ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY, NEXT_CLASS_SNAPSHOT_KEY, SEAT_WATCH_WIDGET_NAME,
+} from './widget-android-names';
 
 export { ANDROID_WIDGET_NAME, ANDROID_SNAPSHOT_KEY };
 
@@ -96,13 +98,19 @@ export const androidWidgetModule = {
 };
 
 /**
- * Runs headless when Android asks for the widget: added to the home screen,
- * resized, or its periodic refresh. Draws from what is stored; it never
- * reads the network or the account.
+ * Runs headless when Android asks for a widget: added to the home screen,
+ * resized, its periodic refresh, or a button on it. The Today widget draws
+ * from what is stored and never reads the network or the account.
  */
 export async function widgetTaskHandler(props) {
   const info = props && props.widgetInfo;
-  if (!info || info.widgetName !== ANDROID_WIDGET_NAME) return;
+  if (!info) return;
+  if (info.widgetName === SEAT_WATCH_WIDGET_NAME) {
+    // The seat-watch widget has its own file (it reads the account).
+    await require('./seat-watch-android').seatWatchTaskHandler(props);
+    return;
+  }
+  if (info.widgetName !== ANDROID_WIDGET_NAME) return;
   switch (props.widgetAction) {
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':

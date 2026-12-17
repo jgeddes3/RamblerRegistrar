@@ -22,6 +22,7 @@ import {
   sectionsToBlocks,
   findTightGaps,
 } from './schedule-utils';
+import { isOnlineSection } from './section-place';
 
 // ---------------------------------------------------------------------------
 // Scoring weights — one place to tune. Score starts at 100 and clamps at 0.
@@ -134,6 +135,23 @@ function filterGroup(sections, prefs) {
     usable.push({ section: s, blocks: sectionsToBlocks([s]) });
   }
   return { usable, reasons };
+}
+
+// A section with no meeting time never clashes with anything and loses no
+// points in scoreSchedule, so it would beat every section that does meet:
+// a research placeholder, or a section taught at a partner high school, in
+// place of the lecture the student meant. When the course has a section with
+// a meeting time, the ones without are set aside. A student who asked for
+// online classes ('online' or 'mix') keeps the online ones, which often have
+// no set time.
+function preferTimed(usable, schedulingPrefs) {
+  const timed = usable.filter((o) => o.blocks.length > 0);
+  if (!timed.length || timed.length === usable.length) return usable;
+  const modality = schedulingPrefs && schedulingPrefs.modality;
+  const keepsOnline = modality === 'online' || modality === 'mix';
+  return usable.filter(
+    (o) => o.blocks.length > 0 || (keepsOnline && isOnlineSection(o.section) === true)
+  );
 }
 
 // "3 end too late" — third-person reasons lose their -s when counted plural.
@@ -499,9 +517,10 @@ export function personalizationAdjust(sections, schedulingPrefs, sectionCampus) 
     let match = 0;
     let miss = 0;
     for (const s of list) {
-      const mode = String(s.instruction_mode || '').toLowerCase();
-      if (!mode) continue;
-      const isOnline = mode.includes('online');
+      // Online by its campus, room or mode. null (hybrid, nothing saved) is
+      // no signal either way.
+      const isOnline = isOnlineSection(s);
+      if (isOnline === null) continue;
       if ((p.modality === 'online') === isOnline) match++;
       else miss++;
     }
@@ -559,6 +578,9 @@ export function personalizationAdjust(sections, schedulingPrefs, sectionCampus) 
 //                   the output identical to v1.
 //   sectionCampus:  (section) => 'LSC' | 'WTC' | null, for the campus pref.
 //
+// A course with a section that has a meeting time is never given one without
+// (see preferTimed).
+//
 // Returns { candidates: [{ sections, score, stats }], notes: [string] }.
 // When no schedule exists the notes LEAD with diagnoseFailure's findings —
 // which course, locked section, or filter is to blame.
@@ -584,6 +606,7 @@ export function generateSchedules({
   // Filter each group's sections by prefs; drop empty groups with a note
   // saying how many sections each filter took out.
   const groups = [];
+  const allTimes = []; // the same groups with their no-meeting-time sections kept
   for (const g of courseGroups) {
     const code = String(g.code || '').trim();
     if (lockedCodes.has(code.toUpperCase())) {
@@ -606,7 +629,8 @@ export function generateSchedules({
       }
       continue;
     }
-    groups.push({ code, options: usable });
+    groups.push({ code, options: preferTimed(usable, schedulingPrefs) });
+    allTimes.push({ code, options: usable });
   }
 
   if (!groups.length) {
@@ -616,7 +640,19 @@ export function generateSchedules({
   // Seed occupancy with the locked sections (their internal conflicts, if any,
   // are the user's existing problem — we only guarantee new picks fit).
   const lockedBlocks = sectionsToBlocks(lockedSections);
-  const { complete, truncated } = solve(groups, lockedBlocks, { stepBudget, maxComplete });
+  let { complete, truncated } = solve(groups, lockedBlocks, { stepBudget, maxComplete });
+
+  // Nothing fits with the sections that have meeting times: allow the ones
+  // without before giving up, and say so.
+  if (!complete.length && allTimes.some((g, i) => g.options.length > groups[i].options.length)) {
+    const again = solve(allTimes, lockedBlocks, { stepBudget, maxComplete });
+    if (again.complete.length) {
+      ({ complete, truncated } = again);
+      notes.push(
+        'No schedule fits using only sections with set meeting times, so sections with no meeting time were allowed.'
+      );
+    }
+  }
 
   if (!complete.length) {
     notes.unshift(

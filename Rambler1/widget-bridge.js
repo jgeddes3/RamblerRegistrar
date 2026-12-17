@@ -13,7 +13,7 @@
 //
 // The three names below are written down HERE and nowhere else in JS. The
 // Swift module takes them as arguments. The widget's own copies are in
-// targets/widget/WidgetConstants.swift, and app.json lists the group under
+// targets/widget/_shared/WidgetConstants.swift, and app.json lists the group under
 // ios.entitlements; __tests__/widget-constants.test.js fails if they drift.
 
 import { Platform } from 'react-native';
@@ -30,6 +30,12 @@ export const WIDGET_KIND = 'NextClassWidget';
 // under the key it is given.
 export const REGISTRATION_KEY = 'registrationSnapshot';
 export const REGISTRATION_WIDGET_KIND = 'RegistrationWidget';
+// Where Siri, Shortcuts and Control Center leave "open this page" for the
+// app (targets/widget/_shared/PendingLink.swift), and how long such a note
+// stays good: long enough for a cold start, short enough that an old one
+// can't send someone to a page later.
+export const PENDING_LINK_KEY = 'pendingLink';
+export const PENDING_LINK_MAX_AGE_S = 120;
 
 let _native; // undefined = not looked up yet, null = not in this build
 function native() {
@@ -94,6 +100,19 @@ export async function readWidgetSnapshot() {
   try {
     const raw = await mod.readSnapshot(APP_GROUP, SNAPSHOT_KEY);
     return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// The address an App Intent asked the app to open, or null. Taking it clears
+// it, so each request is acted on once. Never throws.
+export async function takePendingWidgetLink() {
+  const mod = native();
+  if (!mod || typeof mod.takePendingLink !== 'function') return null;
+  try {
+    const url = await mod.takePendingLink(APP_GROUP, PENDING_LINK_KEY, PENDING_LINK_MAX_AGE_S);
+    return typeof url === 'string' && url ? url : null;
   } catch (e) {
     return null;
   }

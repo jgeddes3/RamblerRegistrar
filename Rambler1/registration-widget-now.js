@@ -3,7 +3,7 @@
 // the words for it. Zero react / firebase / native.
 //
 // The JavaScript twin of the iOS registration widget's Swift core
-// (targets/widget/Core/RegistrationCountdown.swift). The Android widget is
+// (targets/widget/_shared/RegistrationCountdown.swift). The Android widget is
 // drawn from JS, so it needs the same answers here: the same snapshot at the
 // same moment must read the same on both phones. The tests replay the Swift
 // tests' cases against the shared fixture.

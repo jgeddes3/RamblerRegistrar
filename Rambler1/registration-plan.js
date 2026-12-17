@@ -16,7 +16,7 @@
 // What is NOT in the snapshot: the account id, class year, hours earned, or
 // anything else the window was worked out from. Only the time itself.
 //
-// The Swift side decodes this in targets/widget/Core/RegistrationSnapshot.swift;
+// The Swift side decodes this in targets/widget/_shared/RegistrationSnapshot.swift;
 // the contract is __tests__/fixtures/registration-snapshot-v1.json.
 
 import { windowFillRisk, fillStatsFromRow } from './planning-insights';

@@ -13,4 +13,8 @@ enum WidgetConstants {
   /// The registration widget's snapshot and kind.
   static let registrationKey = "registrationSnapshot"
   static let registrationKind = "RegistrationWidget"
+  /// Where an App Intent leaves the address the app should open (PendingLink).
+  static let pendingLinkKey = "pendingLink"
+  /// The Control Center button's kind.
+  static let dayMapControlKind = "DayMapControl"
 }

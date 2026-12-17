@@ -14,7 +14,7 @@
 // A leave-by time is included (minutes, per weekday) because it is on the
 // widget's face; where home is, is not.
 //
-// The Swift side decodes this in targets/widget/Core/ScheduleSnapshot.swift.
+// The Swift side decodes this in targets/widget/_shared/ScheduleSnapshot.swift.
 // Change the shape in both places and bump SNAPSHOT_VERSION: a widget that
 // meets a version it doesn't know asks the user to open the app.
 

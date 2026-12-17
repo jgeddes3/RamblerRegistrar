@@ -2,7 +2,7 @@
 
 Seven iOS pieces were built on the Mac and have never run on a phone. This is the list to work through once a TestFlight build installs. Each line says what to do and what should happen. If a line fails, note its number and send a screenshot.
 
-Written 2026-12-17, against `main` after the Siri and Shortcuts merge. Updated the same day for the Test tools page.
+Written 2026-12-17, against `main` after the Siri and Shortcuts merge. Updated the same day for the Test tools page and for the launch fix (section 0).
 
 ## Before you start
 
@@ -42,6 +42,14 @@ This is the first time the whole app is compiled with the three Swift pieces in 
 | Turn everything off | Back to the real date and your real time. |
 
 Home's "today" card, Profile and the fill warnings keep the real date and the real time, so expect them to disagree with the widgets while a switch is on. Turn everything off when you finish.
+
+## 0. The app opens
+
+Build 10 never got past its logo. The cause is fixed (a missing reminders text made a calendar library fail as the app started), and the app can no longer sit on the logo without saying why.
+
+- [ ] 0.1 Open the app. It reaches the login page or your Home tab within a few seconds.
+- [ ] 0.2 Open it in Airplane Mode. Under the logo a bar appears with a line such as "Signing in", then the app opens anyway within about 20 seconds. A logo with no bar for more than 15 seconds is a failure.
+- [ ] 0.3 If you ever see "Rambler Registrar could not start" or "Something went wrong", send me a picture of it: the last lines say what failed.
 
 ## 1. Notification fixes
 

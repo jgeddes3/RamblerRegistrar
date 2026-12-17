@@ -2,7 +2,7 @@
 //
 // A widget can't open a screen directly; tapping it opens the app with a
 // URL, and the app decides where that goes (components/WidgetLinkGate.js).
-// There is one address so far:
+// The Next Class widget's address:
 //
 //   ramblerregistrar://day-map?weekday=2
 //
@@ -17,6 +17,9 @@
 
 export const LINK_SCHEME = 'ramblerregistrar';
 export const DAY_MAP_HOST = 'day-map';
+// ramblerregistrar://registration — the registration widget's tap: the
+// Schedule tab, where the classes to register for are.
+export const REGISTRATION_HOST = 'registration';
 
 // Weekday number -> LOCUS day token (what schedule-utils and the day map use).
 const DAY_TOKEN = { 1: 'Su', 2: 'Mo', 3: 'Tu', 4: 'We', 5: 'Th', 6: 'Fr', 7: 'Sa' };
@@ -34,6 +37,7 @@ export function dayMapLink(dayToken) {
  * A URL the app was opened with -> where it points, or null when it isn't
  * one of ours (another scheme, an unknown address, not a string).
  * -> { screen: 'day-map', day: 'Mo' | null }   (day null = today)
+ *    { screen: 'registration' }
  * Parsed by hand: the URL class is not dependable across React Native
  * versions, and there is one address with one optional number.
  */
@@ -42,7 +46,9 @@ export function parseWidgetLink(url) {
   const match = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)\/?(?:\?([^#]*))?(?:#.*)?$/i.exec(url.trim());
   if (!match) return null;
   const [, scheme, host, query = ''] = match;
-  if (scheme.toLowerCase() !== LINK_SCHEME || host.toLowerCase() !== DAY_MAP_HOST) return null;
+  if (scheme.toLowerCase() !== LINK_SCHEME) return null;
+  if (host.toLowerCase() === REGISTRATION_HOST) return { screen: 'registration' };
+  if (host.toLowerCase() !== DAY_MAP_HOST) return null;
   let day = null;
   for (const pair of query.split('&')) {
     const [key, value] = pair.split('=');

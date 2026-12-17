@@ -23,6 +23,15 @@ enum WidgetLink {
     return components.url
   }
 
+  /// The registration widget's tap: the Schedule tab.
+  static let registrationHost = "registration"
+  static var registration: URL? {
+    var components = URLComponents()
+    components.scheme = scheme
+    components.host = registrationHost
+    return components.url
+  }
+
   /// Where a tap should go for what the widget is showing: the class's day
   /// map, or nowhere in particular (just open the app) when there is no
   /// class to point at.

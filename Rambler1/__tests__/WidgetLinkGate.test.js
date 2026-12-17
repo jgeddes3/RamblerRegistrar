@@ -47,6 +47,13 @@ test('a tap while the app is running opens it too', async () => {
   expect(mockNavigate).toHaveBeenLastCalledWith(...DAY_MAP(null));
 });
 
+test('the registration widget\'s tap opens the Schedule tab', async () => {
+  await render(<WidgetLinkGate />);
+  await act(async () => urlListener({ url: 'ramblerregistrar://registration' }));
+  expect(mockNavigate).toHaveBeenCalledTimes(1);
+  expect(mockNavigate).toHaveBeenCalledWith('Schedule');
+});
+
 test('addresses that are not ours go nowhere', async () => {
   initialUrl = 'exp+ramblerregistrar://expo-development-client/?url=http%3A%2F%2F10.0.0.2%3A8081';
   await render(<WidgetLinkGate />);

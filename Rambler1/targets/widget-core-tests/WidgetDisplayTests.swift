@@ -9,7 +9,7 @@ final class WidgetDisplayTests: XCTestCase {
     XCTAssertEqual(d.title, "Data Structures")
     XCTAssertEqual(d.headlineTime, "10:25 AM")
     XCTAssertEqual(d.when, "10:25 AM")
-    XCTAssertEqual(d.range, "10:25 – 11:15 AM")
+    XCTAssertEqual(d.range, "10:25 to 11:15 AM")
     XCTAssertEqual(d.place, "Cuneo Hall-Room 109")
     XCTAssertEqual(d.leaveLine, "Leave by 10:15 AM")
     XCTAssertNil(d.footnote)
@@ -34,7 +34,7 @@ final class WidgetDisplayTests: XCTestCase {
     let d = try XCTUnwrap(display(try fixture(), at(2026, 11, 2, 14, 30)))
     XCTAssertEqual(d.eyebrow, "NOW")
     XCTAssertEqual(d.code, "PHIL 130")
-    XCTAssertEqual(d.range, "2:00 – 3:15 PM")
+    XCTAssertEqual(d.range, "2:00 to 3:15 PM")
     XCTAssertEqual(d.footnote, "Next: MATH 162 tomorrow at 9:00 AM")
     XCTAssertTrue(d.rows.isEmpty) // tomorrow's classes are not "later today"
   }
@@ -58,7 +58,7 @@ final class WidgetDisplayTests: XCTestCase {
   }
 
   func testTimesAcrossNoonAndAtTheEdgesOfTheDay() {
-    XCTAssertEqual(Display.range(at(2026, 11, 2, 11, 30), at(2026, 11, 2, 12, 45), calendar: chicago), "11:30 AM – 12:45 PM")
+    XCTAssertEqual(Display.range(at(2026, 11, 2, 11, 30), at(2026, 11, 2, 12, 45), calendar: chicago), "11:30 AM to 12:45 PM")
     XCTAssertEqual(Display.time(at(2026, 11, 2, 0, 5), calendar: chicago), "12:05 AM")
     XCTAssertEqual(Display.time(at(2026, 11, 2, 12, 0), calendar: chicago), "12:00 PM")
     XCTAssertEqual(Display.time(at(2026, 11, 2, 23, 59), calendar: chicago), "11:59 PM")

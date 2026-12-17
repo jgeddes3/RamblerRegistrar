@@ -24,6 +24,12 @@ describe('parseWidgetLink', () => {
     expect(parseWidgetLink('  RamblerRegistrar://Day-Map?weekday=3 ')).toEqual({ screen: 'day-map', day: 'Tu' });
   });
 
+  test('the registration widget\'s address', () => {
+    expect(parseWidgetLink('ramblerregistrar://registration')).toEqual({ screen: 'registration' });
+    expect(parseWidgetLink('ramblerregistrar://registration/')).toEqual({ screen: 'registration' });
+    expect(parseWidgetLink('RamblerRegistrar://Registration?x=1')).toEqual({ screen: 'registration' });
+  });
+
   test('anything else is not ours', () => {
     for (const url of [
       'https://locus.luc.edu', 'ramblerregistrar://something-else', 'otherapp://day-map?weekday=2',

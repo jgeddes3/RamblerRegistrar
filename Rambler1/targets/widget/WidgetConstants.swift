@@ -10,4 +10,7 @@ enum WidgetConstants {
   static let snapshotKey = "nextClassSnapshot"
   /// This widget's kind: what the app names when it asks for a redraw.
   static let nextClassKind = "NextClassWidget"
+  /// The registration widget's snapshot and kind.
+  static let registrationKey = "registrationSnapshot"
+  static let registrationKind = "RegistrationWidget"
 }

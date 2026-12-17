@@ -103,19 +103,26 @@ describe('the Android widget', () => {
   const plugin = appJson.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'react-native-android-widget');
 
   test('is registered under the name the app redraws', () => {
-    const { ANDROID_WIDGET_NAME } = jest.requireActual('../widget-android-names');
+    const { ANDROID_WIDGET_NAME, SEAT_WATCH_WIDGET_NAME } = jest.requireActual('../widget-android-names');
     expect(plugin).toBeTruthy();
-    expect(plugin[1].widgets.map((w) => w.name)).toEqual([ANDROID_WIDGET_NAME]);
+    expect(plugin[1].widgets.map((w) => w.name)).toEqual([ANDROID_WIDGET_NAME, SEAT_WATCH_WIDGET_NAME]);
   });
 
   test('knows the next-class snapshot by the key the bridge stores it under', () => {
     expect(jest.requireActual('../widget-android-names').NEXT_CLASS_SNAPSHOT_KEY).toBe(SNAPSHOT_KEY);
   });
 
-  test('refreshes as often as Android allows, and can be resized both ways', () => {
-    const widget = plugin[1].widgets[0];
-    expect(widget.updatePeriodMillis).toBe(30 * 60 * 1000);
-    expect(widget.resizeMode).toBe('horizontal|vertical');
+  test('each refreshes as often as Android allows, and can be resized both ways', () => {
+    for (const widget of plugin[1].widgets) {
+      expect(widget.updatePeriodMillis).toBe(30 * 60 * 1000);
+      expect(widget.resizeMode).toBe('horizontal|vertical');
+    }
+  });
+
+  test('the seat-watch snapshot has a key of its own, apart from the Today widget\'s', () => {
+    const names = jest.requireActual('../widget-android-names');
+    expect(names.SEAT_WATCH_SNAPSHOT_KEY).not.toBe(names.ANDROID_SNAPSHOT_KEY);
+    expect(names.SEAT_WATCH_SNAPSHOT_KEY.startsWith(`${names.ANDROID_SNAPSHOT_KEY}:`)).toBe(true);
   });
 
   test('ships the fonts its face is drawn in', () => {
@@ -124,6 +131,9 @@ describe('the Android widget', () => {
       expect(fs.existsSync(path.join(ROOT, font))).toBe(true);
       expect(face).toContain(path.basename(font, '.ttf'));
     }
+    // The seat-watch face uses a font that is shipped too.
+    const used = read('components/SeatWatchWidget.js').match(/CormorantGaramond-\w+/g) || [];
+    for (const name of used) expect(plugin[1].fonts.join(' ')).toContain(`${name}.ttf`);
   });
 
   test('the app starts from index.js, which registers the widget task on Android only', () => {

@@ -1232,6 +1232,19 @@ export const fetchWatches = async (uid, termCode) => {
 
 // Watch a section for open seats. Doc id IS the class number (same convention
 // as terms/{t}/sections). Payload is EXACTLY the validator's allowlist.
+// Told after every change to the watch list, so what the phone shows from it
+// (the Android seat-watch widget, the Quick Settings tile's count) can follow.
+const watchListeners = new Set();
+export const subscribeWatchChanges = (listener) => {
+  watchListeners.add(listener);
+  return () => watchListeners.delete(listener);
+};
+function watchesChanged() {
+  watchListeners.forEach((listener) => {
+    try { listener(); } catch (e) { /* a listener must not break a save */ }
+  });
+}
+
 export const addWatch = async (uid, termCode, classNumber) => {
   try {
     const userId = resolveUid(uid);
@@ -1242,6 +1255,7 @@ export const addWatch = async (uid, termCode, classNumber) => {
       classNumber: classNum,
       createdAt: serverTimestamp(),
     });
+    watchesChanged();
     return { success: true };
   } catch (error) {
     logError('addWatch', error);
@@ -1255,6 +1269,7 @@ export const removeWatch = async (uid, classNumber) => {
     const classNum = String(classNumber ?? '');
     if (!userId || !classNum) return null;
     await deleteDoc(doc(db, 'users', userId, 'watches', classNum));
+    watchesChanged();
     return { success: true };
   } catch (error) {
     logError('removeWatch', error);

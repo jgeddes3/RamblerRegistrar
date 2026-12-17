@@ -18,7 +18,9 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { saveUserProfile } from './firestore-data';
 import { MAROON } from './theme';
-import { SEAT_OPEN_CATEGORY, ACTION_OPEN_LOCUS, ACTION_STOP_WATCHING } from './seat-alert';
+import {
+  SEAT_OPEN_CATEGORY, ACTION_OPEN_LOCUS, ACTION_STOP_WATCHING, SEAT_WATCH_NOTICE_CATEGORY, ACTION_UNDO_STOP,
+} from './seat-alert';
 
 // Show notifications as banners even while the app is foregrounded (the OS
 // default is to silently swallow them). Call ONCE at app startup.
@@ -42,13 +44,28 @@ export function setupNotificationHandler() {
   }
 }
 
-// The two buttons under a seat alert (long-press or pull down on it). The
-// backend tags its alerts with this category; an alert without the tag, or a
-// phone where this didn't register, just shows no buttons. Both open the app:
-// SeatAlertGate does the work, signed in and with a connection it can check.
-// Call ONCE at app startup.
-export function setupSeatAlertCategory() {
-  if (Platform.OS === 'web') return;
+// ---- buttons ----------------------------------------------------------------
+// Whether a button can do its work without opening the app. Android only, and
+// only once the task that does the work is registered (seat-alert-task.js):
+// without it a press with the app closed would do nothing at all.
+let backgroundActions = Promise.resolve(false);
+
+// Register the task Android runs for a button pressed with the app closed or
+// out of sight. Resolves true when it is in place. Never throws.
+export function registerSeatAlertTask(taskName) {
+  if (Platform.OS !== 'android') return backgroundActions;
+  backgroundActions = Promise.resolve()
+    .then(() => Notifications.registerTaskAsync(taskName))
+    .then(() => true)
+    .catch((error) => {
+      console.log('[push] background buttons skipped:', error.message || String(error));
+      return false;
+    });
+  return backgroundActions;
+}
+
+function applySeatAlertCategories(background) {
+  const skipped = (error) => console.log('[push] seat alert buttons skipped:', error.message || String(error));
   try {
     Promise.resolve(
       Notifications.setNotificationCategoryAsync(SEAT_OPEN_CATEGORY, [
@@ -56,14 +73,72 @@ export function setupSeatAlertCategory() {
         {
           identifier: ACTION_STOP_WATCHING,
           buttonTitle: 'Stop watching',
-          options: { opensAppToForeground: true, isDestructive: true },
+          options: { opensAppToForeground: !background, isDestructive: true },
         },
       ])
-    ).catch((error) => {
-      console.log('[push] seat alert buttons skipped:', error.message || String(error));
-    });
+    ).catch(skipped);
+    if (!background) return;
+    // The app's own "Stopped watching ..." notice.
+    Promise.resolve(
+      Notifications.setNotificationCategoryAsync(SEAT_WATCH_NOTICE_CATEGORY, [
+        { identifier: ACTION_UNDO_STOP, buttonTitle: 'Undo', options: { opensAppToForeground: false } },
+      ])
+    ).catch(skipped);
   } catch (error) {
-    console.log('[push] seat alert buttons skipped:', error.message || String(error));
+    skipped(error);
+  }
+}
+
+// The two buttons under a seat alert (long-press or pull down on it). The
+// backend tags its alerts with this category; an alert without the tag, or a
+// phone where this didn't register, just shows no buttons.
+//   Open LOCUS     opens the app: SeatAlertGate shows the banner and LOCUS.
+//   Stop watching  opens the app on iOS, where SeatAlertGate does the work.
+//                  On Android it works from the notification shade
+//                  (seat-alert-background.js), unless the task behind it
+//                  could not be registered: then it opens the app as before.
+// Call ONCE at app startup.
+export function setupSeatAlertCategory() {
+  if (Platform.OS === 'web') return;
+  if (Platform.OS !== 'android') {
+    applySeatAlertCategories(false);
+    return;
+  }
+  backgroundActions.then(applySeatAlertCategories, () => applySeatAlertCategories(false));
+}
+
+// Take a notification out of the shade. A button that does not open the app
+// leaves its notification up, so whoever handles the press removes it.
+export async function dismissNotification(identifier) {
+  if (Platform.OS === 'web' || !identifier) return;
+  try {
+    await Notifications.dismissNotificationAsync(identifier);
+  } catch (error) {
+    // Already gone, or unavailable here.
+  }
+}
+
+// A quiet notice of the app's own ("Stopped watching COMP 271"): no sound, no
+// pop-up, because it answers a button the user just pressed in the shade.
+// Posting under an identifier already showing replaces that notice.
+// Android only. Resolves true when it was posted. Never throws.
+export const SEAT_WATCH_NOTICE_CHANNEL = 'seat-watch-changes';
+export async function postSeatWatchNotice({ identifier, title, body, data, categoryIdentifier } = {}) {
+  if (Platform.OS !== 'android') return false;
+  try {
+    await Notifications.setNotificationChannelAsync(SEAT_WATCH_NOTICE_CHANNEL, {
+      name: 'Seat watch changes',
+      importance: Notifications.AndroidImportance.LOW,
+    });
+    await Notifications.scheduleNotificationAsync({
+      identifier,
+      content: { title, body, data: data || {}, color: MAROON, ...(categoryIdentifier ? { categoryIdentifier } : {}) },
+      trigger: { channelId: SEAT_WATCH_NOTICE_CHANNEL },
+    });
+    return true;
+  } catch (error) {
+    console.log('[push] notice skipped:', error.message || String(error));
+    return false;
   }
 }
 

@@ -4,24 +4,32 @@
 // It covers both ways a tap arrives: the one that launched the app (read once
 // auth has settled) and any tap while the app is running.
 //
-// A seat alert has two buttons (push.js registers them). Both open the app
-// and land here:
+// A seat alert has two buttons (push.js registers them):
 //   Open LOCUS     shows the banner and opens LOCUS in the browser.
 //   Stop watching  removes the watch and says so, with Undo. No banner: the
 //                  user just said they are done with this section.
+//
+// On Android "Stop watching" does not open the app. With the app closed a
+// task does the work (seat-alert-background.js) and answers with a notice in
+// the shade, which has an Undo button of its own. A press that arrives here
+// with the app out of sight is answered the same way; with the app in front
+// it gets the toast.
 //
 // Seat watches belong to an account. A tap that arrives with nobody signed in
 // is dropped, not kept: otherwise an old alert would surface for whoever
 // signs in on this phone next. Signing out clears the alert on screen too.
 import { useEffect, useRef } from 'react';
-import { Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { useAppContext } from '../AppContext';
-import { lastNotificationResponse, forgetLastNotificationResponse, onNotificationResponse } from '../push';
+import {
+  lastNotificationResponse, forgetLastNotificationResponse, onNotificationResponse, dismissNotification,
+} from '../push';
 import { addWatch, removeWatch } from '../firestore-data';
 import {
   seatAlertFromResponse, claimResponse, setSeatAlert, clearSeatAlert, getSeatAlert, seatAlertLabel,
-  ACTION_OPEN_LOCUS, ACTION_STOP_WATCHING, LOCUS_URL,
+  ACTION_OPEN_LOCUS, ACTION_STOP_WATCHING, ACTION_UNDO_STOP, LOCUS_URL,
 } from '../seat-alert';
+import { isBackgroundAction, runSeatAlertAction } from '../seat-alert-background';
 import { useToast } from './ui/Toast';
 import showAlert from '../alert';
 
@@ -48,6 +56,8 @@ export default function SeatAlertGate() {
         showAlert("Couldn't stop watching", `${capitalized(label)} is still watched. You can stop watching it on the Schedule tab.`);
         return;
       }
+      // A button that doesn't open the app leaves its alert in the shade.
+      dismissNotification(alert.id);
       // A banner for the same section would now offer a watch that is gone.
       const shown = getSeatAlert();
       if (shown && shown.classNumber === alert.classNumber && shown.termCode === alert.termCode) clearSeatAlert();
@@ -61,9 +71,26 @@ export default function SeatAlertGate() {
       });
     };
 
+    // Undo on the "Stopped watching" notice, pressed with the app in front.
+    const undoStop = async (alert) => {
+      const label = seatAlertLabel(alert);
+      const back = await addWatch(uid, alert.termCode, alert.classNumber);
+      if (!back) {
+        showAlert("Couldn't undo", `${capitalized(label)} is no longer watched. You can watch it again from Search.`);
+        return;
+      }
+      dismissNotification(alert.id);
+      showToastRef.current({ message: `Watching ${label} again.` });
+    };
+
     const handle = (response) => {
       const alert = seatAlertFromResponse(response);
       if (!alert) return; // some other notification
+      // Out of sight, a toast would be shown to nobody: answer in the shade.
+      if (Platform.OS === 'android' && isBackgroundAction(alert) && AppState.currentState !== 'active') {
+        runSeatAlertAction(response);
+        return;
+      }
       if (!claimResponse(alert)) return; // this tap was already handled
       forgetLastNotificationResponse();
       if (!uid) return;
@@ -71,6 +98,12 @@ export default function SeatAlertGate() {
         stopWatching(alert);
         return;
       }
+      if (alert.action === ACTION_UNDO_STOP) {
+        undoStop(alert);
+        return;
+      }
+      // A tap on one of the app's own notices only opens the app.
+      if (alert.kind) return;
       setSeatAlert(alert);
       if (alert.action === ACTION_OPEN_LOCUS) Linking.openURL(LOCUS_URL).catch(() => {});
     };

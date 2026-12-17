@@ -1,7 +1,7 @@
 // seat-alert.test.js — reading a tapped seat alert, and the one-at-a-time
 // store SeatAlertBanner draws from.
 import {
-  seatAlertFromResponse, seatAlertLabel, sentLabel, claimResponse,
+  seatAlertFromResponse, seatAlertLabel, sentLabel, claimResponse, releaseResponse,
   getSeatAlert, setSeatAlert, clearSeatAlert, subscribeSeatAlert, __resetSeatAlertForTests,
 } from '../seat-alert';
 
@@ -37,6 +37,7 @@ describe('seatAlertFromResponse', () => {
       body: 'COMP 271 Sec 002 (MoWeFr 10:25AM) is now Open',
       sentAt: 1797430440000,
       action: 'expo.modules.notifications.actions.DEFAULT',
+      kind: '',
     });
   });
 
@@ -122,5 +123,19 @@ describe('the current alert', () => {
     expect(claimResponse(tap)).toBe(true);
     expect(claimResponse(tap)).toBe(false);
     expect(claimResponse({ ...tap, action: 'stop-watching' })).toBe(true);
+  });
+
+  test('a claim handed back lets the same button be tried again', () => {
+    const press = { ...seatAlertFromResponse(response()), action: 'stop-watching' };
+    expect(claimResponse(press)).toBe(true);
+    releaseResponse(press);
+    expect(claimResponse(press)).toBe(true);
+    expect(claimResponse(press)).toBe(false);
+  });
+
+  test("one of the app's own notices is named, and a seat alert is not", () => {
+    expect(seatAlertFromResponse(response()).kind).toBe('');
+    const notice = response({ data: { classNumber: '4821', termCode: '1272', kind: 'stopped' } });
+    expect(seatAlertFromResponse(notice).kind).toBe('stopped');
   });
 });

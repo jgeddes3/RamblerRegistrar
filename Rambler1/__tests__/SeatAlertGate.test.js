@@ -12,7 +12,9 @@ let mockLaunched = null;
 let mockListener = null;
 const mockForget = jest.fn();
 const mockStop = jest.fn();
+const mockDismiss = jest.fn();
 jest.mock('../push', () => ({
+  dismissNotification: (...a) => mockDismiss(...a),
   lastNotificationResponse: () => mockLaunched,
   forgetLastNotificationResponse: (...a) => mockForget(...a),
   onNotificationResponse: (listener) => { mockListener = listener; return mockStop; },
@@ -27,8 +29,13 @@ jest.mock('../firestore-data', () => ({
 const mockShowToast = jest.fn();
 jest.mock('../components/ui/Toast', () => ({ useToast: () => ({ show: mockShowToast }) }));
 jest.mock('../alert', () => jest.fn());
+const mockRunInBackground = jest.fn();
+jest.mock('../seat-alert-background', () => ({
+  isBackgroundAction: (alert) => !!alert && (alert.action === 'stop-watching' || alert.action === 'undo-stop-watching'),
+  runSeatAlertAction: (...a) => mockRunInBackground(...a),
+}));
 
-import { Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import showAlert from '../alert';
 import SeatAlertGate from '../components/SeatAlertGate';
 import { getSeatAlert, setSeatAlert, __resetSeatAlertForTests } from '../seat-alert';
@@ -46,6 +53,8 @@ beforeEach(() => {
   mockListener = null;
   mockForget.mockReset();
   mockStop.mockReset();
+  mockDismiss.mockReset();
+  mockRunInBackground.mockReset().mockResolvedValue('stopped');
   mockRemoveWatch.mockReset().mockResolvedValue({ success: true });
   mockAddWatch.mockReset().mockResolvedValue({ success: true });
   mockShowToast.mockReset();
@@ -141,6 +150,8 @@ test('Stop watching removes the watch and says so, with no banner', async () => 
   await act(async () => mockListener(tap('n1', NAMED, 'stop-watching')));
   expect(mockRemoveWatch).toHaveBeenCalledWith('u1', '4821');
   expect(getSeatAlert()).toBeNull();
+  // The button may not have opened the app, which leaves the alert in the shade.
+  expect(mockDismiss).toHaveBeenCalledWith('n1');
   expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({
     message: 'Stopped watching COMP 271 Sec 002.', actionLabel: 'Undo',
   }));
@@ -167,6 +178,79 @@ test('a watch that cannot be removed says it is still watched, and nothing claim
   await act(async () => mockListener(tap('n1', { classNumber: '4821', termCode: '1272' }, 'stop-watching')));
   expect(showAlert).toHaveBeenCalledWith("Couldn't stop watching", expect.stringMatching(/^That section is still watched/));
   expect(mockShowToast).not.toHaveBeenCalled();
+  expect(mockDismiss).not.toHaveBeenCalled();
+});
+
+// ---- the app's own "Stopped watching" notice (Android) ---------------------------
+const NOTICE = { ...NAMED, kind: 'stopped' };
+
+test('Undo on the notice, with the app in front, puts the watch back and says so', async () => {
+  await render(<SeatAlertGate />);
+  await act(async () => mockListener(tap('notice-1', NOTICE, 'undo-stop-watching')));
+  expect(mockAddWatch).toHaveBeenCalledWith('u1', '1272', '4821');
+  expect(mockDismiss).toHaveBeenCalledWith('notice-1');
+  expect(mockShowToast).toHaveBeenCalledWith({ message: 'Watching COMP 271 Sec 002 again.' });
+  expect(getSeatAlert()).toBeNull();
+});
+
+test('an Undo on the notice that fails says the section is no longer watched', async () => {
+  mockAddWatch.mockResolvedValue(null);
+  await render(<SeatAlertGate />);
+  await act(async () => mockListener(tap('notice-1', NOTICE, 'undo-stop-watching')));
+  expect(showAlert).toHaveBeenCalledWith("Couldn't undo", expect.stringMatching(/^COMP 271 Sec 002 is no longer watched/));
+  expect(mockDismiss).not.toHaveBeenCalled();
+  expect(mockShowToast).not.toHaveBeenCalled();
+});
+
+test('a tap on the notice itself only opens the app: no banner claims a seat opened', async () => {
+  mockLaunched = tap('notice-1', NOTICE);
+  await render(<SeatAlertGate />);
+  expect(getSeatAlert()).toBeNull();
+  expect(mockForget).toHaveBeenCalledTimes(1);
+  expect(mockAddWatch).not.toHaveBeenCalled();
+  expect(mockRemoveWatch).not.toHaveBeenCalled();
+});
+
+describe('Android, with the app out of sight', () => {
+  const realOS = Platform.OS;
+  const realState = AppState.currentState;
+  beforeEach(() => {
+    Platform.OS = 'android';
+    AppState.currentState = 'background';
+  });
+  afterEach(() => {
+    Platform.OS = realOS;
+    AppState.currentState = realState;
+  });
+
+  test('Stop watching and Undo are answered in the shade, not with a toast', async () => {
+    await render(<SeatAlertGate />);
+    const stop = tap('n1', NAMED, 'stop-watching');
+    await act(async () => mockListener(stop));
+    expect(mockRunInBackground).toHaveBeenCalledWith(stop);
+    const undo = tap('notice-1', NOTICE, 'undo-stop-watching');
+    await act(async () => mockListener(undo));
+    expect(mockRunInBackground).toHaveBeenCalledWith(undo);
+    expect(mockRemoveWatch).not.toHaveBeenCalled();
+    expect(mockAddWatch).not.toHaveBeenCalled();
+    expect(mockShowToast).not.toHaveBeenCalled();
+  });
+
+  test('a plain tap and Open LOCUS still become the alert', async () => {
+    await render(<SeatAlertGate />);
+    await act(async () => mockListener(tap('n1', NAMED, 'open-locus')));
+    expect(getSeatAlert()).toMatchObject({ classNumber: '4821' });
+    expect(mockRunInBackground).not.toHaveBeenCalled();
+  });
+
+  test('with the app in front, the toast answers as on iOS', async () => {
+    AppState.currentState = 'active';
+    await render(<SeatAlertGate />);
+    await act(async () => mockListener(tap('n1', NAMED, 'stop-watching')));
+    expect(mockRunInBackground).not.toHaveBeenCalled();
+    expect(mockRemoveWatch).toHaveBeenCalledWith('u1', '4821');
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+  });
 });
 
 test('an Undo that fails says the section is no longer watched', async () => {

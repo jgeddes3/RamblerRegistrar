@@ -26,6 +26,14 @@
       "env": {
         "EXPO_PUBLIC_TEST_TOOLS": "1"
       }
+    },
+    "simulator": {
+      "extends": "testflight",
+      "autoIncrement": false,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      }
     }
   },
   "submit": {

@@ -18,6 +18,9 @@ const SKIP_DIRS = new Set(['node_modules', '__tests__', '.expo', 'assets', 'data
 // expo-target.config.js names MAROON by hex for the widget's tint.
 const SKIP_FILES = new Set([
   'theme.js', 'jest.setup.js', 'babel.config.js', 'metro.config.js', 'app.config.js', 'expo-target.config.js',
+  // The screen for an app that failed to load: it imports nothing of the
+  // app's on purpose, the theme included.
+  'StartupFailure.js',
 ]);
 
 function sourceFiles(dir = ROOT, out = []) {

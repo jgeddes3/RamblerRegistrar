@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "generatedAt": "2027-03-01T15:00:00.000Z",
+  "term": {
+    "code": "1276",
+    "label": "Fall 2027"
+  },
+  "opensAt": "2027-04-14T15:00:00.000Z",
+  "source": "yours",
+  "classes": [
+    {
+      "code": "COMP 271",
+      "title": "Data Structures",
+      "section": "002",
+      "classNumber": "4821",
+      "risk": "full"
+    },
+    {
+      "code": "COMP 271",
+      "title": "Data Structures Lab",
+      "section": "02L",
+      "classNumber": "4822",
+      "risk": "full"
+    },
+    {
+      "code": "MATH 162",
+      "title": "Calculus II",
+      "section": "001",
+      "classNumber": "2718",
+      "risk": "tight"
+    },
+    {
+      "code": "PHIL 130",
+      "title": "Philosophy & Persons",
+      "section": "004",
+      "classNumber": "3301",
+      "risk": "open"
+    },
+    {
+      "code": "UCWR 110",
+      "title": "Writing Seminar",
+      "section": "012",
+      "classNumber": "3120",
+      "risk": null
+    }
+  ]
+}

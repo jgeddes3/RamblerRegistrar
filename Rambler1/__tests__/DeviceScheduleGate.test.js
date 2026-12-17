@@ -33,6 +33,14 @@ jest.mock('../widget-bridge', () => ({
   widgetSupported: () => mockWidgetSupported,
 }));
 
+const mockEnsureWalk = jest.fn(async () => 0);
+let mockWalkListener = null;
+jest.mock('../walk-times', () => ({
+  ensureWalkTimes: (...a) => mockEnsureWalk(...a),
+  walkPairsFor: jest.fn(({ sections, home }) => [{ sections, home }]),
+  subscribeWalkTimes: (l) => { mockWalkListener = l; return jest.fn(); },
+}));
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DeviceScheduleGate, { FOREGROUND_RESYNC_MS, SCHEDULE_SETTLE_MS } from '../components/DeviceScheduleGate';
 import { fetchSchedule, getSectionsByClassNumbers, fetchBuildings } from '../firestore-data';
@@ -53,6 +61,8 @@ beforeEach(async () => {
   mockStopSchedule.mockReset();
   mockRefresh.mockReset().mockResolvedValue({ state: 'set', count: 1 });
   mockWidgetRefresh.mockReset().mockResolvedValue('unsupported');
+  mockEnsureWalk.mockReset().mockResolvedValue(0);
+  mockWalkListener = null;
   mockWidgetSupported = false;
   fetchSchedule.mockReset().mockResolvedValue({ section_ids: ['1'] });
   getSectionsByClassNumbers.mockReset().mockResolvedValue([{ class_number: '1' }]);
@@ -239,4 +249,53 @@ test('a widget sync that failed is retried on the next return to the foreground'
   await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(1));
   await act(async () => appStateListener('active'));
   expect(mockWidgetRefresh).toHaveBeenCalledTimes(2);
+});
+
+// ---- real walking times -------------------------------------------------------
+test('once the schedule is read, its walks are looked up before anything is built on them', async () => {
+  mockWidgetSupported = true;
+  await turnOn();
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalled());
+  expect(mockEnsureWalk).not.toHaveBeenCalled(); // nothing has asked for the schedule yet
+  const loaded = await lastWidgetCall().load();
+  expect(loaded.state).toBe('ok');
+  expect(mockEnsureWalk).toHaveBeenCalledTimes(1);
+  expect(mockEnsureWalk.mock.calls[0][0]).toEqual([{ sections: loaded.sections, home: HOME }]);
+});
+
+test('an empty schedule asks Apple Maps nothing', async () => {
+  mockWidgetSupported = true;
+  fetchSchedule.mockResolvedValue({ section_ids: [] });
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalled());
+  await lastWidgetCall().load();
+  expect(mockEnsureWalk).not.toHaveBeenCalled();
+});
+
+test('walking times that arrive later rebuild the reminders and the widget, once they settle', async () => {
+  mockWidgetSupported = true;
+  mockWidgetRefresh.mockResolvedValue('written');
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(1));
+  expect(mockWalkListener).not.toBeNull();
+  jest.useFakeTimers();
+  mockWalkListener();
+  mockWalkListener();
+  await act(async () => { jest.advanceTimersByTime(SCHEDULE_SETTLE_MS); });
+  expect(mockWidgetRefresh).toHaveBeenCalledTimes(2);
+});
+
+test('walking times that arrive during a sync do not start a second one', async () => {
+  mockWidgetSupported = true;
+  let finish;
+  mockWidgetRefresh.mockImplementation(() => new Promise((r) => { finish = () => r('written'); }));
+  await render(<DeviceScheduleGate />);
+  await waitFor(() => expect(mockWidgetRefresh).toHaveBeenCalledTimes(1));
+  jest.useFakeTimers();
+  mockWalkListener(); // the sync in flight asked for these itself
+  await act(async () => { jest.advanceTimersByTime(SCHEDULE_SETTLE_MS * 2); });
+  expect(mockWidgetRefresh).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+  await act(async () => { finish(); });
 });

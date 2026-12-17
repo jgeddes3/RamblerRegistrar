@@ -156,3 +156,28 @@ test('as a page that is not visible it renders nothing', async () => {
   await render(dayMap({ asScreen: true, visible: false }));
   expect(screen.queryByText('COMP 271')).toBeNull();
 });
+
+// ---- real walking times -------------------------------------------------------
+test('says where the walking times came from only when one is a real route', async () => {
+  const { setWalkMinutesLookup } = require('../commute-utils');
+  const TWO = [
+    { subject: 'COMP', catalog_number: '271', class_number: 1, building: 'Cuneo Hall',
+      meeting_days: 'Mo', meeting_time_start: '10:00AM', meeting_time_end: '10:50AM' },
+    { subject: 'PHIL', catalog_number: '130', class_number: 2, building: 'Damen Student Center',
+      meeting_days: 'Mo', meeting_time_start: '11:00AM', meeting_time_end: '11:50AM' },
+  ];
+  const view = await render(
+    <ScheduleMapModal visible onClose={() => {}} fixedDay="Mo" sections={TWO} buildings={BUILDINGS} home={null} />);
+  expect(screen.queryByText('Walking times from Apple Maps.')).toBeNull();
+  await view.unmount();
+
+  setWalkMinutesLookup(() => 9);
+  try {
+    await render(
+      <ScheduleMapModal visible onClose={() => {}} fixedDay="Mo" sections={TWO} buildings={BUILDINGS} home={null} />);
+    expect(screen.getByText('Walking times from Apple Maps.')).toBeTruthy();
+    expect(screen.getByText(/10 min gap · 9 min walk/)).toBeTruthy();
+  } finally {
+    setWalkMinutesLookup(null);
+  }
+});

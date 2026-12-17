@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { initDatabase } from './Database';
 import { ensureAnonymousSignIn, signOut } from './auth';
 import { setupNotificationHandler, setupSeatAlertCategory, registerAndSaveToken } from './push';
+import { initWalkTimes } from './walk-times';
 import SeatAlertGate from './components/SeatAlertGate';
 import DeviceScheduleGate from './components/DeviceScheduleGate';
 import RegistrationWidgetGate from './components/RegistrationWidgetGate';
@@ -69,6 +70,9 @@ SplashScreen.preventAutoHideAsync();
 setupNotificationHandler();
 // The buttons under a seat alert (same contract: no-op on web, never throws).
 setupSeatAlertCategory();
+// Real walking times from Apple Maps, where the phone can get them: from
+// here on the commute math uses them when it has them.
+initWalkTimes(AsyncStorage);
 // The shortcuts under the app icon (same contract; components/ShortcutGate.js).
 startAppShortcuts();
 

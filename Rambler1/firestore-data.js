@@ -30,6 +30,7 @@ import { auth, db } from './firebaseConfig';
 import * as progressLib from './progress';
 import { calculateWalkTime } from './walk-route';
 import { setTermLoader } from './term';
+import { isRomeSection } from './rome-center';
 
 // =============================================================================
 // SHARED HELPERS / MAPPERS
@@ -421,6 +422,33 @@ export const getCourseSections = async (termCode, courseCode) => {
     return rows;
   } catch (error) {
     logError('getCourseSections', error);
+    return null;
+  }
+};
+
+// The Rome Center's sections for a term. Two small reads: sections LOCUS
+// marks with the Rome campus, and (for docs saved before the campus was
+// recorded) the two-digit section numbers only Rome uses. [] = none; null =
+// a read failed.
+const ROME_OLD_SECTION_NUMBERS = ['01', '02', '03', '04', '05', '06', '07', '08', '09'];
+export const fetchRomeSections = async (termCode) => {
+  try {
+    if (!termCode) return [];
+    const snaps = await Promise.all([
+      getDocs(query(sectionsCol(termCode), where('campus', '==', 'ROME'))),
+      getDocs(query(sectionsCol(termCode), where('sectionNumber', 'in', ROME_OLD_SECTION_NUMBERS))),
+    ]);
+    const byId = new Map();
+    for (const snap of snaps) {
+      for (const d of snap.docs) {
+        const row = mapSection(d.id, d.data());
+        if (isRemovedSection(row) || !isRomeSection(row)) continue;
+        byId.set(String(row.class_number), row);
+      }
+    }
+    return [...byId.values()].sort(bySubjectCatalog);
+  } catch (error) {
+    logError('fetchRomeSections', error);
     return null;
   }
 };

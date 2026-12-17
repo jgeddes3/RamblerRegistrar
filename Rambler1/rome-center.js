@@ -54,6 +54,44 @@ export function romeDatesText(termCode) {
   return `${day(dates.start)} to ${day(dates.end)}, ${dates.end.getFullYear()}`;
 }
 
+/** Where Loyola students apply, and the page these rules were read from. */
+export const ROME_APPLY_URL = 'https://www.luc.edu/rome/admission/loyolastudents/';
+
+/** The day the rules and deadlines below were read from Loyola's pages. */
+export const ROME_READ_ON = 'December 17, 2026';
+
+/** What a Loyola student needs to know before applying. */
+export const ROME_RULES = [
+  'You apply online, with a recommendation from your academic advisor.',
+  'You need at least 12 Loyola credit hours, a 2.75 GPA, good standing and a valid passport.',
+  'A Rome term is 4 to 6 classes (12 to 18 credits). Italian 101 is one of them unless you are exempt.',
+  'Classes meet Monday to Thursday, with two or three required Fridays.',
+  'You take Rome classes only that term: no Chicago or online Loyola sections.',
+];
+
+// Application deadlines Loyola has posted: [what it is for, year, month, day].
+const ROME_DEADLINES = [
+  ['Spring 2027', 2026, 10, 15],
+  ['Fall 2027 and Summer 2027', 2027, 3, 27],
+];
+
+/**
+ * The posted deadlines that have not passed: [{ label, date, text }], soonest
+ * first. [] once every posted one is behind us (the screen then points at
+ * Loyola's page).
+ */
+export function upcomingRomeDeadlines(now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return ROME_DEADLINES
+    .map(([label, y, m, d]) => ({ label, date: new Date(y, m - 1, d) }))
+    .filter((x) => x.date >= today)
+    .sort((a, b) => a.date - b.date)
+    .map((x) => ({
+      ...x,
+      text: `${x.label}: apply by ${MONTHS[x.date.getMonth()]} ${x.date.getDate()}, ${x.date.getFullYear()}`,
+    }));
+}
+
 /** True for a section taught at the Rome Center. */
 export const isRomeSection = (section) => sectionAudience(section) === 'rome';
 

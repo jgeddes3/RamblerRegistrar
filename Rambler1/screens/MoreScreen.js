@@ -31,6 +31,12 @@ const MENU_ROWS = [
     icon: 'flash-outline',
   },
   {
+    key: 'Rome',
+    label: 'Should I apply to Rome?',
+    sublabel: 'What a term at the Rome Center would cover',
+    icon: 'airplane-outline',
+  },
+  {
     key: 'Import',
     label: 'Import from LOCUS',
     sublabel: 'Add your classes or registration time from a photo',

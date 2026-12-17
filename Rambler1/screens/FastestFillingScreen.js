@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppContext } from '../AppContext';
-import { fetchFastestFilling, fetchDegreeProgress, fetchPlans } from '../firestore-data';
+import { fetchFastestFillingOrNull, fetchDegreeProgress, fetchPlans } from '../firestore-data';
+import ErrorState from '../components/ErrorState';
 import { allPlannedCodes, normCode } from '../plan-utils';
 import CourseDetailModal from '../CourseDetailModal';
 import { FONT, MAROON, EYEBROW, STONE, FONT_SEMI, WARN, PARCHMENT, MAROON_WASH } from '../theme';
@@ -26,14 +27,22 @@ const FastestFillingScreen = () => {
     classYear, isHonors, isAthlete, user, selectedProgram, selectedFocus,
   } = useAppContext();
   const [courses, setCourses] = useState(null);
+  // The list could not be read: not the same as "no fill history yet".
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadTry, setLoadTry] = useState(0);
   const [relevantCodes, setRelevantCodes] = useState(null);
   const [detail, setDetail] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    fetchFastestFilling().then((rows) => { if (alive) setCourses(rows); });
+    setLoadFailed(false);
+    fetchFastestFillingOrNull().then((rows) => {
+      if (!alive) return;
+      if (rows === null) setLoadFailed(true);
+      else setCourses(rows);
+    });
     return () => { alive = false; };
-  }, []);
+  }, [loadTry]);
 
   // "For you" relevance set: codes from remaining degree requirements, the
   // focus area, and the multi-year plan. Signed-out or undecided students
@@ -83,6 +92,18 @@ const FastestFillingScreen = () => {
     }
     return courses.map((course) => ({ type: 'course', course }));
   }, [courses, relevantCodes]);
+
+  if (loadFailed && courses === null) {
+    return (
+      <View style={s.centerWrap}>
+        <ErrorState
+          title="Fill history could not be loaded"
+          message="Check your connection. How fast courses filled last time is still there."
+          onRetry={() => setLoadTry((n) => n + 1)}
+        />
+      </View>
+    );
+  }
 
   if (courses === null) {
     return (

@@ -146,9 +146,20 @@ const GenerateScheduleModal = ({
       const groups = await Promise.all(
         picked.map(async (c) => ({
           code: c.code,
-          sections: (await getCourseSections(termCode, c.code)) || [],
+          sections: await getCourseSections(termCode, c.code), // null = the read failed
         }))
       );
+      // A course whose sections could not be read is not a course with no
+      // sections. Building schedules without it would hand back options that
+      // quietly leave out a class the student asked for.
+      const unread = groups.filter((g) => g.sections === null).map((g) => g.code);
+      if (unread.length > 0) {
+        showAlert(
+          'Sections could not be loaded',
+          `${unread.join(', ')}: the sections did not load, so no schedules were built. Check your connection and press Generate again.`
+        );
+        return;
+      }
       const out = generateSchedules({
         courseGroups: groups,
         lockedSections: keepCurrent ? currentSections : [],

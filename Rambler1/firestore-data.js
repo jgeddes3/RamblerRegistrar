@@ -324,7 +324,9 @@ export const fetchCourseDetail = async (code) => {
 // fastest-filling screen). fillStats is written per term by
 // backend/fill-stats.js; 'day1-2' and 'first-week' are the vetted classes.
 // Sorted by days-to-90%-full ascending. ~200 docs — fine as a one-shot read.
-export const fetchFastestFilling = async (limitN = 100) => {
+// null when the read fails: a page that shows the list must be able to say
+// "could not load" instead of "there is no fill history" (Fills Fast).
+export const fetchFastestFillingOrNull = async (limitN = 100) => {
   try {
     const snap = await getDocs(query(
       collection(db, 'courses'),
@@ -339,9 +341,13 @@ export const fetchFastestFilling = async (limitN = 100) => {
     return rows.slice(0, limitN);
   } catch (error) {
     logError('fetchFastestFilling', error);
-    return [];
+    return null;
   }
 };
+
+// The same list for callers that only decorate with it: [] on failure.
+export const fetchFastestFilling = async (limitN = 100) =>
+  (await fetchFastestFillingOrNull(limitN)) || [];
 
 // Get prerequisites for a course -> [{ prerequisite_code }]
 export const fetchPrerequisites = async (code) => {
@@ -1130,17 +1136,21 @@ const readPlans = async (userId) => {
   return out;
 };
 
-// Display read: {} on failure.
-export const fetchPlans = async (uid) => {
+// null when the read fails: the Planning page must be able to say "could not
+// load your plan" instead of showing every semester as empty.
+export const fetchPlansOrNull = async (uid) => {
   try {
     const userId = resolveUid(uid);
     if (!userId) return {};
     return await readPlans(userId);
   } catch (error) {
     logError('fetchPlans', error);
-    return {};
+    return null;
   }
 };
+
+// Display read for callers that only decorate with the plan: {} on failure.
+export const fetchPlans = async (uid) => (await fetchPlansOrNull(uid)) || {};
 
 export const savePlan = async (uid, termCode, courseCodes) => {
   try {

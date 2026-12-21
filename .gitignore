@@ -35,3 +35,7 @@ backend/tests/samples/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local working notes (kept on each computer, never in the public repo or an Expo upload)
+reports/
+research_notes/

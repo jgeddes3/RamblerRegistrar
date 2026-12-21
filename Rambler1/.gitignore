@@ -21,3 +21,8 @@ targets/.build/
 
 # Colour sets @bacons/apple-targets writes from expo-target.config.js at prebuild
 targets/*/Assets.xcassets/
+
+# Native projects that `expo prebuild` generates. Anchored to this folder so the
+# native code under modules/ and targets/ is not caught.
+/ios/
+/android/

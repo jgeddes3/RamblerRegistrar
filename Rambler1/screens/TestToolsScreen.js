@@ -8,9 +8,11 @@ import { View, Text, ScrollView, StyleSheet, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useAppContext } from '../AppContext';
-import { fetchSchedule, getSectionsByClassNumbers } from '../firestore-data';
+import { fetchSchedule, fetchWatches, getSectionsByClassNumbers } from '../firestore-data';
 import { getRegistrationTerm, inSessionTermFor } from '../term';
 import { ensureNotificationPermission } from '../leave-by-reminders';
+import { SEAT_ALERT_CHANNEL, ensureSeatAlertChannel } from '../push';
+import { seatAlertLabel } from '../seat-alert';
 import {
   useTestTools, setPretendTerm, setPretendWindowIn, clearTestTools, pretendTermChoices, testSeatAlertContent,
 } from '../test-tools';
@@ -30,6 +32,43 @@ const clock = (ms) => {
   const h = d.getHours();
   return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 };
+
+// The class the test alert is about. One the tester is watching comes first:
+// then "Stop watching" has a watch to remove, as it would on a real alert.
+// Otherwise a class from the schedule being registered for, else the term in
+// session. -> { section, termCode, watched } or null.
+async function pickAlertSection(uid) {
+  let watches = [];
+  try {
+    watches = (await fetchWatches(uid)) || [];
+  } catch (e) {
+    // The schedule will do.
+  }
+  // A few are enough: each is one read, and the first found is used.
+  for (const watch of watches.filter((w) => w.term_code).slice(0, 3)) {
+    try {
+      const rows = await getSectionsByClassNumbers(watch.term_code, [watch.class_number]);
+      if (rows && rows.length) return { section: rows[0], termCode: watch.term_code, watched: true };
+    } catch (e) {
+      // try the next watch
+    }
+  }
+  for (const term of [getRegistrationTerm(), inSessionTermFor()].filter(Boolean)) {
+    try {
+      const saved = await fetchSchedule(uid, term.code);
+      const ids = (saved && saved.section_ids) || [];
+      const rows = ids.length ? await getSectionsByClassNumbers(term.code, ids) : [];
+      if (rows && rows.length) {
+        const section = rows[0];
+        const watched = watches.some((w) => String(w.class_number) === String(section.class_number));
+        return { section, termCode: term.code, watched };
+      }
+    } catch (e) {
+      // try the next term
+    }
+  }
+  return null;
+}
 
 const Choice = ({ label, selected, onPress }) => (
   <Tappable role="radio" checked={selected} style={[s.choice, selected && s.choiceOn]} onPress={onPress}>
@@ -53,26 +92,28 @@ export default function TestToolsScreen() {
       setAlertNote('Notifications are turned off for Rambler Registrar in Settings.');
       return;
     }
-    // A class from the schedule being registered for, else the term in session.
-    const candidates = [getRegistrationTerm(), inSessionTermFor()].filter(Boolean);
-    let found = null;
-    for (const term of candidates) {
-      try {
-        const saved = await fetchSchedule(uid, term.code);
-        const ids = (saved && saved.section_ids) || [];
-        const rows = ids.length ? await getSectionsByClassNumbers(term.code, ids) : [];
-        if (rows && rows.length) { found = { section: rows[0], termCode: term.code }; break; }
-      } catch (e) {
-        // try the next term
-      }
-    }
+    const found = await pickAlertSection(uid);
     if (!found) { setAlertNote('Add a class to your schedule first: the alert is about one of your classes.'); return; }
     try {
+      const content = testSeatAlertContent(found.section, found.termCode);
+      // Android: the channel real seat alerts arrive on, so this one pops up
+      // and sounds as they do.
+      const onChannel = await ensureSeatAlertChannel();
       await Notifications.scheduleNotificationAsync({
-        content: testSeatAlertContent(found.section, found.termCode),
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5 },
+        content,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds: 5,
+          ...(onChannel ? { channelId: SEAT_ALERT_CHANNEL } : {}),
+        },
       });
-      setAlertNote('Sent. It arrives in 5 seconds: lock the phone or go to the Home Screen to see it as an alert.');
+      const label = seatAlertLabel(content.data);
+      setAlertNote(
+        'Sent. It arrives in 5 seconds: lock the phone or go to the Home Screen to see it as an alert. '
+        + (found.watched
+          ? `You are watching ${label}, so Stop watching removes that watch and Undo puts it back.`
+          : `You are not watching ${label}, so Stop watching has nothing to remove and Undo starts a watch on it.`)
+      );
     } catch (e) {
       setAlertNote('The phone refused the notification.');
     }
@@ -124,7 +165,11 @@ export default function TestToolsScreen() {
       ) : null}
 
       <Text accessibilityRole="header" style={s.heading}>Seat alert</Text>
-      <Text style={s.help}>Send this phone the alert a real open seat would, for a class on your schedule, with its two buttons.</Text>
+      <Text style={s.help}>
+        Send this phone the alert a real open seat would, with its two buttons. It is about a class
+        you are watching, or one on your schedule if you are watching none.
+        {Platform.OS === 'android' ? ' Leave the app before it arrives to try Stop watching from the notification shade.' : ''}
+      </Text>
       <Tappable style={s.button} onPress={sendSeatAlert} accessibilityLabel="Send a test seat alert in 5 seconds">
         <Text style={s.buttonText}>Send a test seat alert</Text>
       </Tappable>

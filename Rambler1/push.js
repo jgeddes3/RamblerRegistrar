@@ -142,6 +142,27 @@ export async function postSeatWatchNotice({ identifier, title, body, data, categ
   }
 }
 
+// The Android channel seat alerts arrive on (app.json names it as the default
+// for pushes). It must exist for an alert to pop up over other apps. Safe to
+// call repeatedly, and before permission is granted. Android only. Resolves
+// true when the channel is in place. Never throws.
+export const SEAT_ALERT_CHANNEL = 'seat-alerts';
+export async function ensureSeatAlertChannel() {
+  if (Platform.OS !== 'android') return false;
+  try {
+    await Notifications.setNotificationChannelAsync(SEAT_ALERT_CHANNEL, {
+      name: 'Seat alerts',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: MAROON,
+    });
+    return true;
+  } catch (error) {
+    console.log('[push] seat alert channel skipped:', error.message || String(error));
+    return false;
+  }
+}
+
 // Full registration chain -> Expo push token string, or null when any link is
 // unavailable. Never throws.
 export async function registerForPushNotifications() {
@@ -150,16 +171,7 @@ export async function registerForPushNotifications() {
     // Simulators/emulators cannot receive remote push.
     if (!Device.isDevice) return null;
 
-    // Android: the channel must exist for alerts to heads-up display. Safe to
-    // call repeatedly (idempotent) and before permissions are granted.
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('seat-alerts', {
-        name: 'Seat alerts',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: MAROON,
-      });
-    }
+    await ensureSeatAlertChannel();
 
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') {

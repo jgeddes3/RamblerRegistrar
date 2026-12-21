@@ -39,3 +39,16 @@ Thumbs.db
 # Local working notes (kept on each computer, never in the public repo or an Expo upload)
 reports/
 research_notes/
+
+# Generated native projects and build output under Rambler1. They are listed
+# here, in the root file, because Expo build uploads from Windows skip the
+# .gitignore files in subfolders.
+Rambler1/ios/
+Rambler1/android/
+Rambler1/.expo/
+Rambler1/dist/
+Rambler1/web-build/
+Rambler1/modules/rambler-android/android/build/
+Rambler1/modules/rambler-android/android/.cxx/
+Rambler1/targets/.build/
+ops/*.log

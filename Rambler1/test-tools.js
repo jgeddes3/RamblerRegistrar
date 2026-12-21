@@ -152,8 +152,8 @@ export function pretendTermChoices(now = new Date()) {
 }
 
 /**
- * The notification a real seat alert would be, for a section on the
- * tester's schedule: same title, body, data and buttons as
+ * The notification a real seat alert would be, for a section the tester
+ * watches or has on their schedule: same title, body, data and buttons as
  * backend/watch-poller.js sends. -> expo-notifications request content.
  */
 export function testSeatAlertContent(section, termCode) {
